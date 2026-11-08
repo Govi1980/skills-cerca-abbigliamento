@@ -1,0 +1,35 @@
+---
+name: doppelganger-search
+description: Cerca prodotti su doppelganger.it (abbigliamento uomo) e ne legge composizione, caratteristiche, prezzo e disponibilità per colore e taglia. Usala quando l'utente chiede di cercare, confrontare o controllare se un capo Doppelganger è disponibile in una taglia o colore.
+---
+
+# Doppelganger search
+
+Sito: Salesforce Commerce Cloud, locale `it_IT`. Nessun login, nessun browser: bastano richieste HTTP.
+
+## Metodo A — script (se hai esecuzione codice con rete)
+
+```bash
+python3 -I scripts/doppelganger.py search "camicia bianca" --limit 10
+python3 -I scripts/doppelganger.py product DGCC1002FR --color "DK SKY"
+```
+
+- `search` → pid, nome, prezzo, url. Il testo cerca nel nome: non filtra per colore.
+- `product` accetta pid o URL. Restituisce composizione, vestibilità, tipo, stagione, dettagli, cura, prezzo, rating e disponibilità per colore × taglia (`disponibile` / `esaurito`).
+- Senza `--color` controlla tutti i colori (fino a ~40 richieste, ci mette alcuni secondi).
+
+## Metodo B — solo fetch web (telefono, o se la rete dello script è bloccata)
+
+1. Ricerca: `https://www.doppelganger.it/on/demandware.store/Sites-Doppelganger-Site/it_IT/Search-UpdateGrid?q=<testo>&sz=12&start=0`
+   Ogni prodotto ha `data-analytics-schemadata` (JSON schema.org: nome, sku, prezzo, url).
+2. Scheda: `https://www.doppelganger.it/on/demandware.store/Sites-Doppelganger-Site/it_IT/Product-Variation?pid=<PID>&quantity=1`
+   JSON: `product.attributes` → `productCompositionAttributes` (Composizione, Tipo, Stagione, Vestibilità, Dettagli), `productCareAttributes`.
+3. Taglia/colore: aggiungi `&dwvar_<PID>_color=<COLORE>&dwvar_<PID>_size=<TAGLIA>`. Leggi `product.available` e `product.readyToOrder`.
+   Colori e taglie esistenti: `product.variationAttributes`.
+
+## Regole di risposta
+
+- Rispondi in italiano, breve: nome, prezzo, composizione, taglie disponibili, link.
+- La disponibilità è un'istantanea: dillo e rimanda al link per l'acquisto.
+- Non acquistare, non fare login, non usare carrello/checkout (vietati in robots.txt).
+- Se un endpoint cambia formato, riparti dall'URL della scheda `https://www.doppelganger.it/it/<pid>.html` e leggi il blocco "Dettagli e Composizione".

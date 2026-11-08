@@ -1,0 +1,80 @@
+---
+name: ovs-search
+description: Cerca prodotti su OVS (ovs.it, Oviesse) e ne legge composizione, caratteristiche, cura, colori, taglie e disponibilità online. Usala quando l'utente chiede di cercare, trovare o confrontare capi OVS, di controllare la composizione di un tessuto o se una taglia è disponibile, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su OVS. Funziona anche da telefono perché usa solo Firecrawl, senza browser.
+---
+
+# OVS search
+
+Usa SOLO Firecrawl (`firecrawl_scrape`). Niente browser: così funziona anche da telefono.
+Sito: `https://www.ovs.it/it/it/` (Salesforce Commerce Cloud). Nessuna API pubblica né repo GitHub affidabile: si legge il sito.
+
+## Passo 1: ricerca
+
+Chiama `firecrawl_scrape` con:
+- `url`: `https://www.ovs.it/it/it/search/?q=<query URL-encoded>`
+- `formats`: `["links"]` (NON chiedere markdown: pesa ~50k caratteri)
+- `maxAge`: 0 (prezzi e stock devono essere freschi)
+
+Dai `links` tieni solo quelli con `/p/` e finale `-<codice 9 cifre>.html`.
+Il codice prodotto (es. `002907049`) è l'ultimo blocco numerico dell'URL.
+Tieni i primi 5 risultati. Per un elenco con prezzi, rifai la chiamata con `formats: ["markdown"]` e `onlyMainContent: true` solo se serve.
+
+Filtri utili: aggiungi alla query genere/colore ("donna", "uomo", "bambino", "blu"). Se l'utente ha un budget, scarta ciò che lo supera.
+
+## Passo 2: scheda prodotto
+
+Per ogni URL scelto, `firecrawl_scrape` con `formats: ["json"]`, `maxAge: 0` e questo `jsonOptions`:
+
+```json
+{
+  "prompt": "Estrai: nome, codice prodotto, prezzo, prezzo scontato, composizione (materiali e percentuali), descrizione, caratteristiche/dettagli (vestibilità, cura/lavaggio, ecc.), colori disponibili, taglie con stato disponibilità (disponibile/esaurito), disponibilità in negozio se presente.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "nome": {"type": "string"},
+      "codice": {"type": "string"},
+      "prezzo": {"type": "string"},
+      "prezzo_scontato": {"type": "string"},
+      "composizione": {"type": "string"},
+      "descrizione": {"type": "string"},
+      "caratteristiche": {"type": "array", "items": {"type": "string"}},
+      "cura": {"type": "string"},
+      "colori": {"type": "array", "items": {"type": "string"}},
+      "taglie": {"type": "array", "items": {"type": "object", "properties": {"taglia": {"type": "string"}, "disponibile": {"type": "boolean"}}}},
+      "disponibilita_negozio": {"type": "string"}
+    }
+  }
+}
+```
+
+Costa ~5 crediti a scheda: massimo 3-5 schede per richiesta, a meno che l'utente ne chieda di più.
+
+## Passo 3: risposta
+
+Formato compatto, leggibile su schermo piccolo. Per ogni prodotto:
+
+```
+**Nome** (cod. 002907049) — € 29,95
+Composizione: 52% poliestere, 36% acrilica, 10% lana, 2% elastan
+Vestibilità: over · Collo: girocollo · Manica: lunga
+Cura: max 30°C, delicato
+Taglie: XS S M L (tutte disponibili)
+Colori: blu melange
+Link: <url>
+```
+
+Regole:
+- La composizione va riportata esattamente come sul sito. Se una richiesta è "pura lana" o "senza acrilico", verifica le percentuali e dillo chiaramente: il nome del prodotto può dire "in lana" con solo 10% di lana.
+- Evidenzia le taglie esaurite, non solo quelle disponibili.
+- Se un campo manca, scrivi "non indicato", non inventare.
+
+## Limiti da dire all'utente
+
+- La disponibilità è online (taglie ordinabili e data di consegna). Lo stock per singolo negozio fisico NON è letto da questa skill.
+- I prezzi sono quelli del momento della lettura.
+- Se Firecrawl restituisce errore o pagina vuota, riprova una volta con `proxy: "stealth"`; se fallisce ancora, dai all'utente il link di ricerca da aprire a mano.
+- La skill non acquista, non aggiunge al carrello e non fa login.
+
+## Verificato
+
+Testato il 2026-11-08: ricerca "maglione lana" → 15+ risultati con link e prezzi; scheda 002907049 → composizione, caratteristiche, cura, 4 taglie, data di consegna.
