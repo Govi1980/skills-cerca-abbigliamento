@@ -1,16 +1,24 @@
 ---
 name: ovs-search
-description: Cerca prodotti su OVS (ovs.it, Oviesse) e ne legge composizione, caratteristiche, cura, colori, taglie e disponibilità online. Usala quando l'utente chiede di cercare, trovare o confrontare capi OVS, di controllare la composizione di un tessuto o se una taglia è disponibile, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su OVS. Funziona anche da telefono perché usa solo Firecrawl, senza browser.
+description: Cerca prodotti su OVS (ovs.it, Oviesse) e ne legge composizione, caratteristiche, cura, colori, taglie e disponibilità online. Usala quando l'utente chiede di cercare, trovare o confrontare capi OVS, di controllare la composizione di un tessuto o se una taglia è disponibile, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su OVS. Prova prima strumenti gratuiti (Jina, Parallel) e usa Firecrawl solo per lo stato delle taglie; funziona anche da telefono, senza browser.
 ---
 
 # OVS search
 
-Usa SOLO Firecrawl (`firecrawl_scrape`). Niente browser: così funziona anche da telefono.
+Niente browser: così funziona anche da telefono.
+
+## Catena di lettura (dal gratuito al costoso)
+Per ogni pagina prova in quest'ordine e passa al livello dopo se lo strumento non c'è, dà errore, pagina vuota, o manca il dato chiave:
+1. **Jina Reader**: WebFetch su `https://r.jina.ai/<URL completo>`. **Le pagine OVS sono lunghe (~190.000 caratteri) e WebFetch ne legge solo 100.000 alla volta: i prodotti e la composizione stanno nella parte oltre, quindi rileggi con `offset: 100000`** (testato: ricerca con 5 prodotti e prezzi; scheda con prezzo, composizione e taglie con stato "disponibilità limitata"). Lo stato per taglia è parziale: "limitata" non vuol dire esaurita e per alcune taglie manca.
+2. **Parallel Search** `web_fetch` (`urls`, `objective`, `session_id`, `model_name`): composizione, prezzo, materiale, vestibilità e cura sulla scheda, senza bisogno di offset; non mostra le taglie.
+3. **Firecrawl** (`firecrawl_scrape`): solo per lo stato definitivo delle taglie, o se 1-2 falliscono.
+Dì in una riga quale via hai usato. I livelli gratuiti possono restituire pagine in cache di alcuni giorni.
+
 Sito: `https://www.ovs.it/it/it/` (Salesforce Commerce Cloud). Nessuna API pubblica né repo GitHub affidabile: si legge il sito.
 
 ## Passo 1: ricerca
 
-Chiama `firecrawl_scrape` con:
+Applica la catena di lettura sull'URL di ricerca (con Firecrawl: `firecrawl_scrape` con i parametri sotto):
 - `url`: `https://www.ovs.it/it/it/search/?q=<query URL-encoded>`
 - `formats`: `["links"]` (NON chiedere markdown: pesa ~50k caratteri)
 - `maxAge`: 0 (prezzi e stock devono essere freschi)
@@ -23,7 +31,7 @@ Filtri utili: aggiungi alla query genere/colore ("donna", "uomo", "bambino", "bl
 
 ## Passo 2: scheda prodotto
 
-Per ogni URL scelto, `firecrawl_scrape` con `formats: ["json"]`, `maxAge: 0` e questo `jsonOptions`:
+Per ogni URL scelto applica la catena di lettura (prompt: "prezzo, composizione esatta, descrizione, vestibilità, cura, colori, taglie con stato"). Usa Firecrawl con `formats: ["json"]`, `maxAge: 0` e questo `jsonOptions` SOLO se l'utente ha indicato una taglia o chiede la disponibilità definitiva, e per al massimo 3 schede; altrimenti riporta lo stato parziale dei livelli gratuiti dicendolo:
 
 ```json
 {
@@ -47,7 +55,7 @@ Per ogni URL scelto, `firecrawl_scrape` con `formats: ["json"]`, `maxAge: 0` e q
 }
 ```
 
-Costa ~5 crediti a scheda: massimo 3-5 schede per richiesta, a meno che l'utente ne chieda di più.
+Firecrawl costa ~5 crediti a scheda: massimo 3 schede per richiesta, a meno che l'utente ne chieda di più.
 
 ## Passo 3: risposta
 

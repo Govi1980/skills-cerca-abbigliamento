@@ -20,6 +20,8 @@ python3 -I scripts/doppelganger.py product DGCC1002FR --color "DK SKY"
 
 ## Metodo B — solo fetch web (telefono, o se la rete dello script è bloccata)
 
+Strumenti, in ordine (nessuno richiede Firecrawl): 1) **WebFetch** sugli URL qui sotto (testato: la ricerca `Search-UpdateGrid` restituisce nome, pid, prezzo, prezzo scontato e link); 2) se bloccato o vuoto, **Jina** (WebFetch su `https://r.jina.ai/<URL>`: testato, legge la ricerca); 3) **Parallel Search** `web_fetch`. Chiedi sempre "testo esatto" di composizione e taglie e dì in una riga quale via hai usato. I livelli gratuiti possono dare pagine in cache: per la disponibilità per colore/taglia usa gli endpoint `Product-Variation` con `dwvar_`, che sono dinamici.
+
 1. Ricerca: `https://www.doppelganger.it/on/demandware.store/Sites-Doppelganger-Site/it_IT/Search-UpdateGrid?q=<testo>&sz=12&start=0`
    Ogni prodotto ha `data-analytics-schemadata` (JSON schema.org: nome, sku, prezzo, url).
 2. Scheda: `https://www.doppelganger.it/on/demandware.store/Sites-Doppelganger-Site/it_IT/Product-Variation?pid=<PID>&quantity=1`

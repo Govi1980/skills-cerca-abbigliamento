@@ -1,18 +1,26 @@
 ---
 name: decathlon-search
-description: Cerca prodotti su Decathlon (decathlon.it di default) e legge composizione, caratteristiche tecniche, taglie disponibili, prezzo, sconti e consegna dalla scheda prodotto. Usa solo il connector Firecrawl, quindi funziona anche da telefono. Usala ogni volta che l'utente chiede di cercare, confrontare o controllare qualcosa su Decathlon (giacche, scarpe, zaini, tende, bici, attrezzatura sportiva), vuole sapere di che materiale è fatto un prodotto Decathlon, se una taglia è disponibile, o dà un link decathlon.it da leggere, anche se non dice "skill" o "Firecrawl".
+description: Cerca prodotti su Decathlon (decathlon.it di default) e legge composizione, caratteristiche tecniche, taglie disponibili, prezzo, sconti e consegna dalla scheda prodotto. Prova prima strumenti gratuiti (Jina, Parallel) e usa Firecrawl solo per lo stock per taglia; funziona anche da telefono. Usala ogni volta che l'utente chiede di cercare, confrontare o controllare qualcosa su Decathlon (giacche, scarpe, zaini, tende, bici, attrezzatura sportiva), vuole sapere di che materiale è fatto un prodotto Decathlon, se una taglia è disponibile, o dà un link decathlon.it da leggere, anche se non dice "skill" o "Firecrawl".
 ---
 
 # Decathlon search
 
-Cerca su Decathlon e restituisce poche opzioni confrontabili con i dati che l'utente chiede davvero: composizione, caratteristiche, disponibilità. Usa solo gli strumenti Firecrawl (`firecrawl_scrape`), perché sono disponibili anche da telefono, dove non c'è browser.
+Cerca su Decathlon e restituisce poche opzioni confrontabili con i dati che l'utente chiede davvero: composizione, caratteristiche, disponibilità. Funziona anche da telefono, dove non c'è browser.
+
+## Catena di lettura (dal gratuito al costoso)
+Per ogni pagina prova in quest'ordine e passa al livello dopo se lo strumento non c'è, dà errore (403/503), pagina vuota, o manca il dato chiave:
+1. **Jina Reader**: WebFetch su `https://r.jina.ai/<URL completo>` (testato: ricerca con prezzi e link, scheda con composizione, taglie elencate e caratteristiche). WebFetch diretto su decathlon.it dà 403.
+2. **Parallel Search**: tool `web_fetch` del connettore (`urls`, `objective`, `session_id` fisso per la conversazione, `model_name`). Testato: nome, recensioni, taglie elencate, caratteristiche, prezzo.
+3. **Firecrawl** (`firecrawl_scrape`): solo per lo **stock per taglia** (i livelli gratuiti elencano le taglie ma non dicono quali sono esaurite) o se 1-2 falliscono.
+Dì in una riga quale via hai usato. I livelli gratuiti possono restituire pagine in cache di alcuni giorni: prezzi e stock vanno confermati sul link.
+
 
 ## Flusso
 
 1. **Capisci cosa serve.** Prodotto, per chi (uomo/donna/bimbo), sport o uso, budget, taglia. Se manca un dato che cambia la ricerca (es. la taglia quando chiede la disponibilità), chiedilo in una riga; altrimenti procedi.
-2. **Cerca.** `firecrawl_scrape` su `https://www.decathlon.it/search?Ntt=<parole+chiave>` con `formats: ["markdown"]` e `onlyMainContent: true`. Costa 1 credito. Metti nella query genere e uso ("giacca antipioggia uomo trekking"): i filtri via URL non sono verificati, le parole chiave sì.
+2. **Cerca.** Sull'URL `https://www.decathlon.it/search?Ntt=<parole+chiave>` applica la catena di lettura (prompt: "primi 8 prodotti con nome, brand, prezzo, link"). Con Firecrawl: `formats: ["markdown"]`, `onlyMainContent: true`, 1 credito. Metti nella query genere e uso ("giacca antipioggia uomo trekking"): i filtri via URL non sono verificati, le parole chiave sì.
 3. **Scegli 3-5 candidati.** Dal markdown leggi nome, brand, prezzo, sconto, voti, link. Preferisci prodotti con molte recensioni e buona valutazione, ma rispetta il budget dell'utente.
-4. **Leggi le schede.** Per ogni candidato `firecrawl_scrape` sul link prodotto con `formats: ["json"]`, `waitFor: 3000` e lo schema qui sotto. Costa circa 5 crediti a scheda, quindi non leggere più di 5 schede senza che l'utente lo chieda. `waitFor` serve perché taglie e consegna si caricano dopo la pagina.
+4. **Leggi le schede.** Per ogni candidato applica la catena di lettura sul link prodotto, chiedendo "testo esatto" di composizione, caratteristiche, taglie, prezzo, recensioni. Usa Firecrawl (`formats: ["json"]`, `waitFor: 3000`, schema qui sotto, ≈5 crediti a scheda) SOLO se l'utente ha indicato una taglia o chiede lo stock, e per al massimo 3 schede; altrimenti scrivi "stock taglie non verificato". Non leggere più di 5 schede senza che l'utente lo chieda. `waitFor` serve perché taglie e consegna si caricano dopo la pagina.
 5. **Rispondi** con la tabella sotto.
 
 ## Schema JSON per la scheda prodotto
