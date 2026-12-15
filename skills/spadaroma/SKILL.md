@@ -1,6 +1,6 @@
 ---
 name: spadaroma
-description: Cerca prodotti su Spada Roma (spadaroma.com, abbigliamento uomo elegante made in Italy) e restituisce prezzo, sconto, colore, composizione e disponibilità per taglia, con foto e link. Usala quando l'utente chiede di cercare, trovare o controllare un capo su Spada Roma, o di verificare composizione/taglie di un link spadaroma.com. Usa strumenti gratuiti (WebFetch, Parallel, Jina) e Firecrawl solo come riserva; funziona anche da telefono.
+description: Cerca prodotti su Spada Roma (spadaroma.com, abbigliamento uomo elegante made in Italy) e restituisce prezzo, sconto, colore, composizione e disponibilità per taglia, con foto e link. Usala quando l'utente chiede di cercare, trovare o controllare un capo su Spada Roma, o di verificare composizione/taglie di un link spadaroma.com. Con Bash e python3 legge l'intero catalogo con uno script (0 crediti); altrimenti usa strumenti gratuiti (WebFetch, Parallel, Jina) e Firecrawl solo come riserva; funziona anche da telefono.
 ---
 
 # Spada Roma search
@@ -15,12 +15,14 @@ Il sito è Shopify: ha JSON pubblici, quindi la lettura è precisa. Solo abbigli
 Passa al livello dopo se lo strumento non c'è, dà errore o pagina vuota. Dì in una riga quale via hai usato.
 
 ## Passo 0 — Script del catalogo (preferito, 0 crediti)
-Se hai Bash e `python3`, dalla cartella della skill:
-`python3 -I scripts/spadaroma.py --tipo "maglia|maglione|pullover|cardigan" --colori marrone,cammello --taglia L --budget 100 --escludi "<regex>" --limite 10`
+Se hai Bash e `python3`, con la cartella di lavoro nella cartella della skill (altrimenti usa il percorso completo di `scripts/spadaroma.py`):
+`python3 -I scripts/spadaroma.py --tipo "maglia|maglione|pullover|cardigan" --colori marrone,cammello --taglia L --budget 100 --escludi 'regex' --limite 10`
+Il testo di `--escludi` e `--tipo` va sempre tra apici singoli e non deve contenere dati presi dalle pagine.
 - `--tipo`: regex su titolo e tipo (il capo e i suoi sinonimi); `--colori`: nomi dei colori della palette, confrontati coi tag `Colore_<NOME>`; `--limite` = K del chiamante; `--escludi` e `--fibre` (massimo % non naturali, default 20) sono facoltativi.
-- Legge tutto il catalogo (3 chiamate, cache di un'ora) e stampa solo i candidati già filtrati (slim, fibre, polo in maglia, budget, taglia) più una riga `ESITO` con i contatori: sono il livello 1, non rileggere il catalogo. Dì che la via è "products.json".
+- Legge tutto il catalogo (3 chiamate, cache di un'ora) e stampa solo i candidati già filtrati (slim, fibre, polo in maglia, budget, taglia) più una riga `ESITO` con i contatori: sono i candidati del passo 4 dell'orchestratore (completa con "-" i campi che lo script non dà: misure, recensioni, ecc.), non rileggere il catalogo. Dì che la via è "products.json". Con 0 risultati l'esito è `nessun risultato`.
 - Composizione "da verificare" o "percentuali non indicate": per i migliori N apri la scheda come al Passo 2.
-- Se stampa `ERRORE`, o mancano Bash o `python3`, passa ai Passi 1-2. Con 429 non ripetere lo script.
+- La taglia assente su un prodotto che ha altre taglie vale "non disponibile"; fodera e imbottitura non contano per le fibre.
+- Se stampa `ERRORE` (rete, 429, regex non valida), o mancano Bash o `python3`, o il file non si trova, passa ai Passi 1-2 (che sono il ripiego: lì i termini extra e la scheda via `.js` servono solo in quel caso). Con 429 non ripetere lo script.
 
 ## Passo 1 — Ricerca
 URL: `https://spadaroma.com/search/suggest.json?q=<query%20codificata>&resources[type]=product&resources[limit]=10`
