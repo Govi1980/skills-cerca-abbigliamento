@@ -3,7 +3,7 @@
 Storico delle mie skill per cercare abbigliamento online.
 
 - `skills/cerca-abbigliamento`: skill principale, orchestra la ricerca su più negozi.
-- `skills/<negozio>` e `skills/<negozio>-search`: una skill per negozio (amazon, decathlon, doppelganger, ovs, spadaroma, vinted, zalando, zara).
+- `skills/<negozio>` e `skills/<negozio>-search`: una skill per negozio (amazon, danjohn, decathlon, doppelganger, ovs, spadaroma, vinted, zalando, zara).
 
 Ogni commit è uno snapshot delle skill installate.
 

@@ -1,6 +1,6 @@
 ---
 name: zalando
-description: Cerca prodotti su Zalando (zalando.it di default) e restituisce prezzo, composizione, caratteristiche (vestibilità, collo, chiusura, lavaggio) e, su richiesta, disponibilità per taglia, con foto e link. Usala quando l'utente chiede di cercare, trovare o controllare un capo, scarpa o accessorio su Zalando, o di verificare composizione/taglie di un link Zalando. Prova prima strumenti gratuiti (WebFetch, Parallel, Jina) e usa Firecrawl solo per le taglie; funziona anche da telefono.
+description: Cerca prodotti su Zalando (zalando.it di default) e restituisce prezzo, composizione, caratteristiche (vestibilità, collo, chiusura, lavaggio) e, solo se visibile senza costi, disponibilità per taglia, con foto e link. Usala quando l'utente chiede di cercare, trovare o controllare un capo, scarpa o accessorio su Zalando, o di verificare composizione/taglie di un link Zalando. Prova prima strumenti gratuiti (WebFetch, Parallel, Jina) e usa Firecrawl solo come riserva; funziona anche da telefono.
 ---
 
 # Zalando search
@@ -45,7 +45,7 @@ Restituisci per ogni prodotto una riga:
 - `fibre sintetiche`: somma di tutte le non naturali (poliestere, acrilico, poliammide/nylon, elastan, viscosa, modal, lyocell, acetato, poliuretano) dalla composizione.
 - `venditore`: "venduto da Zalando" o il partner indicato in scheda.
 - Applica le `esclusioni`; scarta i prodotti che le violano o dove la taglia richiesta è esaurita (se verificata).
-- Massimo 5 in `tabella`; in `grezzo` tutti i pertinenti, avvisando del costo Firecrawl se le taglie servono per più di 10.
+- Massimo 5 in `tabella`; in `grezzo` tutti i pertinenti.
 - Dato non estraibile: "non indicato".
 
 ## Errori

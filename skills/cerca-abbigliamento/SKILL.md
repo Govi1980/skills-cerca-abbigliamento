@@ -85,7 +85,7 @@ Un livello di lettura che fallisce (403, 503, pagina vuota, strumento assente, b
 - **Dan John.** Solo Firecrawl con `location: {country: "IT"}` (senza, il sito reindirizza al negozio USA); l'accesso diretto è bloccato da un controllo anti-robot. Se compare il controllo anti-robot, `errore`: non provare vie alternative. La lettura delle schede (`.js`) conta nel tetto Firecrawl: oltre il tetto composizione `da verificare` e taglia "non verificata".
 - **Vinted.** Parte dopo gli altri; pausa tra un annuncio e l'altro; gli annunci oltre il tetto si leggono dal catalogo.
 - **Amazon.** Firecrawl solo per verificare Prime sui migliori N; alla prima verifica fallita, fail-fast.
-- **OVS e Zalando.** Taglie non verificate con Firecrawl: scrivi "non verificata".
+- **OVS, Zalando e Decathlon.** Taglie non verificate con Firecrawl: scrivi "non verificata".
 - **Foto.** Il sub-agente riporta l'URL in `immagine`; la foto la scarica il chiamante.
   - **Zara** (obbligatorio, precede "gratuito prima"): per ciascuno dei migliori N uno scrape Firecrawl in formato `summary` (il formato `images` costa circa 10 volte di più) e `og:image` dai metadati; riusa uno scrape già fatto per lo stesso prodotto. Fuori dal tetto Firecrawl. **Il passo è concluso solo quando ogni migliore N di Zara ha `immagine` oppure un motivo nell'esito** ("foto Zara: non ottenute (motivo)", `immagine` "-").
   - **Vinted:** per i migliori N, dall'annuncio già aperto, leggi `og:image` con una riga di JavaScript.
@@ -100,7 +100,7 @@ Raggruppa per negozio, senza ripeterlo su ogni riga. Riporta solo valori letti; 
 
 **Livello 1, ogni candidato:**
 `titolo | prezzo | colore | composizione | taglia | vestibilità | link`
-- composizione con percentuali; taglia cercata con "disponibile", "non disponibile" o "non verificata"; vestibilità regular / comfort / non indicata.
+- composizione con percentuali; taglia cercata con "disponibile", "non disponibile" o "non verificata" (uno stato intermedio, es. scorte limitate o ultimi pezzi, vale "disponibile"); vestibilità regular / comfort / non indicata.
 - Solo Vinted: aggiungi `stato` (Nuovo con cartellino, Nuovo senza cartellino, Ottimo).
 
 **Livello 2, solo i migliori N:**

@@ -1,6 +1,6 @@
 ---
 name: ovs
-description: Cerca prodotti su OVS (ovs.it, Oviesse) e ne legge composizione, caratteristiche, cura, colori, taglie e disponibilità online. Usala quando l'utente chiede di cercare, trovare o confrontare capi OVS, di controllare la composizione di un tessuto o se una taglia è disponibile, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su OVS. Prova prima strumenti gratuiti (Jina, Parallel) e usa Firecrawl solo per lo stato delle taglie; funziona anche da telefono, senza browser.
+description: Cerca prodotti su OVS (ovs.it, Oviesse) e ne legge composizione, caratteristiche, cura, colori, taglie e disponibilità online. Usala quando l'utente chiede di cercare, trovare o confrontare capi OVS, di controllare la composizione di un tessuto o se una taglia è disponibile, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su OVS. Prova prima strumenti gratuiti (Jina, Parallel) e usa Firecrawl solo come riserva; funziona anche da telefono, senza browser.
 ---
 
 # OVS search
