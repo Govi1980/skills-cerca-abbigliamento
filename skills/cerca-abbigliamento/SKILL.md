@@ -15,7 +15,7 @@ Solo lettura: la skill cerca e riporta, senza acquistare, offrire o scrivere ai 
 - `budget`: massimo in euro.
 
 **Predefiniti:** `genere` uomo; `output` `tabella` (o `grezzo`); `negozi` vedi passo 2.
-**Facoltativo:** `esclusioni` (es. "evita grigio freddo, navy, nero"), applicate insieme alle sempre attive.
+**Facoltativo:** `esclusioni` (es. "evita grigio freddo, navy, nero"), applicate insieme alle sempre attive; `cartella` (percorso di una cartella del workspace: attiva l'"Output su file" del passo 4, solo con `output: grezzo`).
 
 **Sempre attive per capi, scarpe e cappelli** (non si tolgono). Per gli altri articoli valgono solo le esclusioni passate:
 1. Slim fit.
@@ -61,7 +61,7 @@ Un livello di lettura che fallisce (403, 503, pagina vuota, strumento assente, b
 **Si ferma subito**, senza vie alternative, solo per: permesso negato (`saltato: strumento negato (<nome>)`), CAPTCHA o controllo anti-robot, 429. Sul 429 di Vinted smetti di aprire annunci, leggi i restanti dal catalogo e scrivi `429`.
 
 ### Per tutti i negozi
-**Prompt minimo per sub-agente:** nome della skill, criteri (tipo, colori, taglia/e nel formato del negozio, budget, genere), esclusioni (sempre attive + passate), formato del passo 4, regole di questo passo. Il giudizio (voti, profili colore, misure del corpo) resta al principale.
+**Prompt minimo per sub-agente:** nome della skill, criteri (tipo, colori, taglia/e nel formato del negozio, budget, genere), esclusioni (sempre attive + passate), formato del passo 4, regole di questo passo. Se `cartella` è presente, aggiungi il nome del suo file (`<cartella>/<negozio>.jsonl`) e le istruzioni "Output su file" del passo 4. Il giudizio (voti, profili colore, misure del corpo) resta al principale.
 
 **Varianti colore.** Se un prodotto ha più colori e alcuni sono in palette, valuta ogni variante, anche se la scheda mostra per primo un altro colore. Ogni variante idonea è un candidato separato, con il suo link se diverso.
 
@@ -108,6 +108,16 @@ Raggruppa per negozio, senza ripeterlo su ogni riga. Riporta solo valori letti; 
 
 Max 5 candidati per negozio in `tabella`; nessun limite in `grezzo`.
 
+### Output su file (solo con `output: grezzo` e `cartella`)
+Ogni sub-agente scrive i suoi candidati in `<cartella>/<negozio>.jsonl` e NON li restituisce in chat. Nome file: negozio in minuscolo, senza spazi (`doppelganger`, `spadaroma`, `ovs`, `zara`, `zalando`, `vinted`, `decathlon`, `amazon`).
+Una riga JSON per candidato, con queste chiavi:
+- `negozio` (nome visibile), `titolo`, `prezzo` (numero, senza €), `colore`, `composizione`, `vestibilita`, `link`;
+- `taglia`: "<taglia> disponibile", "<taglia> non disponibile" o "<taglia> non verificata" (es. "L disponibile");
+- `stato` (solo Vinted);
+- solo per i migliori N: `immagine`, `misure`, `recensioni`, `note_recensioni`.
+Dato mancante: "-". Scrivi il file una sola volta, a fine lettura del negozio, con un solo comando (non riga per riga). Poi rileggi la prima riga e conta le righe. Se non riesci a scrivere il file, restituisci le righe in chat come al solito e dillo nell'esito.
+Il sub-agente restituisce solo: l'esito del passo 7, il numero di righe scritte e il percorso del file.
+
 ## 5. Output `tabella` (default)
 Unisci e filtra: scarta ciò che viola tipo di capo, colori, budget o esclusioni; scarta per taglia solo se verificata non disponibile; rimuovi doppioni; ordina per pertinenza, poi prezzo. Mostra:
 1. Tabella dei migliori 5-8 prodotti. Colonne: foto `![titolo](URL)` (vuota se manca), negozio, titolo, prezzo, composizione, link.
@@ -116,11 +126,11 @@ Unisci e filtra: scarta ciò che viola tipo di capo, colori, budget o esclusioni
 4. Criteri usati (taglia, genere, budget, esclusioni, negozi, modalità colori).
 
 ## 6. Output `grezzo`
-Niente tabella, niente "Miglior scelta", niente taglio a 5-8. Ogni negozio restituisce tutti i candidati pertinenti, finché restano pertinenti. Raggruppa per negozio, senza riordinare né scartare oltre le esclusioni; rimuovi solo i doppioni identici. Livello 1 per tutti, livello 2 per i migliori N di ogni negozio. Le valutazioni le fa il chiamante. In fondo: esito per negozio e criteri usati.
+Niente tabella, niente "Miglior scelta", niente taglio a 5-8. Ogni negozio restituisce tutti i candidati pertinenti, finché restano pertinenti. Raggruppa per negozio, senza riordinare né scartare oltre le esclusioni; rimuovi solo i doppioni identici. Livello 1 per tutti, livello 2 per i migliori N di ogni negozio. Le valutazioni le fa il chiamante. In fondo: esito per negozio e criteri usati. Con `cartella` non restituire righe in chat: solo esito per negozio, righe scritte, percorsi dei file e criteri usati.
 
 ## 7. Esito per negozio
 Una riga per negozio scelto:
-- `ok` con numero di risultati, via di lettura, chiamate e crediti Firecrawl (es. "ok via Jina, 9 risultati, 14 chiamate, 0 crediti")
+- `ok` con numero di risultati, via di lettura, chiamate e crediti Firecrawl (es. "ok via Jina, 9 risultati, 14 chiamate, 0 crediti"); con `cartella` aggiungi anche "9 righe in <cartella>/ovs.jsonl"
 - `nessun risultato`
 - `saltato` + motivo
 - `errore` + motivo (es. "429")
