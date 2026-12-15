@@ -1,6 +1,6 @@
 ---
 name: danjohn
-description: Cerca prodotti su Dan John (danjohn.com/it-it, abbigliamento uomo: pantaloni, camicie, giacche, abiti, maglie, scarpe) e restituisce prezzo, colore, composizione, vestibilità e disponibilità per taglia, con foto e link. Usala quando l'utente chiede di cercare, trovare o controllare un capo su Dan John, o di verificare composizione/taglie di un link danjohn.com. Funziona solo con Firecrawl (location Italia).
+description: "Cerca prodotti su Dan John (danjohn.com/it-it, abbigliamento uomo: pantaloni, camicie, giacche, abiti, maglie, scarpe) e restituisce prezzo, colore, composizione, vestibilità e disponibilità per taglia, con foto e link. Usala quando l'utente chiede di cercare, trovare o controllare un capo su Dan John, o di verificare composizione/taglie di un link danjohn.com. Funziona solo con Firecrawl (location Italia)."
 ---
 
 # Dan John search
