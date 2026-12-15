@@ -28,30 +28,35 @@ Composizione assente: tieni il capo e marca `da verificare`.
 ## 2. Negozi e colori
 `negozi` = elenco o `tutti`. Se passato, usalo senza chiedere.
 
-Altrimenti mostra due domande a scelta multipla (max 4 voci ciascuna) nello stesso giro, titolo "In quali negozi cerco? (1 di 2)" e "(2 di 2)", con il testo "Seleziona i negozi. Nessuna selezione in entrambe = tutti.":
-- 1: Zara (consigliato; uomo/donna); Spada Roma (consigliato; solo uomo, elegante); Zalando (consigliato; taglie spesso non verificabili); OVS (consigliato).
-- 2: Vinted (consigliato; usato, solo Ottimo o meglio, browser, lento); Doppelganger (solo uomo); Decathlon (sport/outdoor); Amazon (solo Prime, molti crediti).
+Altrimenti mostra tre domande a scelta multipla (max 4 voci ciascuna) nello stesso giro, titolo "In quali negozi cerco? (1 di 3)", "(2 di 3)" e "(3 di 3)", con il testo "Seleziona i negozi. Nessuna selezione in tutte = tutti.":
+- 1: Zara (consigliato; uomo/donna); Zalando (consigliato; taglie spesso non verificabili); OVS (consigliato).
+- 2: Spada Roma (consigliato; solo uomo, elegante); Dan John (solo uomo; solo Firecrawl); Doppelganger (solo uomo).
+- 3: Vinted (consigliato; usato, solo Ottimo o meglio, browser, lento); Decathlon (sport/outdoor); Amazon (solo Prime, molti crediti).
 
-Senza menu: elenco numerato, accetta "1, 3 e 5" o "tutti". Nessuna selezione o "tutti" = tutti i negozi del passo 3, esclusi quelli non pertinenti al genere (Doppelganger e Spada Roma se donna) e quelli non disponibili (browser non collegato). Un negozio non scelto non si lancia.
+Senza menu: elenco numerato, accetta "1, 3 e 5" o "tutti". Nessuna selezione o "tutti" = tutti i negozi del passo 3, esclusi quelli non pertinenti al genere (Doppelganger, Spada Roma e Dan John se donna) e quelli non disponibili (browser non collegato). Un negozio non scelto non si lancia.
 
 **Colori.** Chiedi sempre "Come cerco i colori?" (una scelta), anche se i colori sono già passati. Nello stesso giro delle domande sui negozi, se presenti:
-1. `Una ricerca per famiglia` (predefinito, consigliato): una ricerca per famiglia col nome più comune, filtrando sul catalogo gli altri nomi.
-2. `Tutti i colori`: una ricerca per colore.
-3. `Scelgo io`: solo i colori scelti, con una domanda a scelta multipla per famiglia (max 4 voci, accorpa sinonimi e famiglie piccole).
+1. `Tutti i colori della palette`: una ricerca per colore. Dà più prodotti ma costa di più: prima di partire scrivi "N colori × M negozi = X ricerche"; se X supera 40, chiedi conferma.
+2. `Un colore per famiglia` (predefinito, consigliato): una ricerca per famiglia col nome più comune, filtrando sul catalogo gli altri nomi della famiglia.
+3. `Tutti i colori di alcune famiglie`: poi un secondo menu "Quali famiglie?"; per le famiglie scelte, una ricerca per colore.
+4. `Solo alcuni colori`: poi un secondo menu "Quali colori?", una domanda per famiglia; solo i colori scelti.
+
+**Menu dei colori (opzioni 3 e 4).** Più domande nello stesso giro: ogni chiamata ne contiene fino a 4, quindi un solo giro basta per 4 famiglie. Con più di 4 famiglie fai un secondo giro. Ogni domanda ha max 4 voci: accorpa sinonimi e famiglie piccole. Ogni voce porta il nome del colore, un quadrato colore quando esiste (🟫 marrone, 🟩 verde, 🟦 blu, ⬜ bianco, ⬛ nero, 🟨 giallo, 🟧 arancio, 🟥 rosso, 🟪 viola) e nella descrizione 1-2 tonalità o sinonimi della palette (es. "oliva, salvia").
 
 ## 3. Ricerche in parallelo
 **Principale.** Delega ogni lettura ai sub-agenti e giudica le righe che riceve (eccezione: "Senza sub-agenti").
 
 Un sub-agente per negozio scelto, tutti nello stesso turno (Vinted a parte). Ognuno usa la skill del suo negozio:
-`decathlon`, `doppelganger` (solo uomo), `ovs`, `zalando`, `zara`, `spadaroma` (solo uomo), `vinted` (browser, lento), `amazon` (modalità abbigliamento per capi, scarpe e cappelli; modalità prodotto generico per ogni altro articolo).
+`decathlon`, `doppelganger` (solo uomo), `danjohn` (solo uomo), `ovs`, `zalando`, `zara`, `spadaroma` (solo uomo), `vinted` (browser, lento), `amazon` (modalità abbigliamento per capi, scarpe e cappelli; modalità prodotto generico per ogni altro articolo).
 
 Un negozio senza risultati o in errore non ferma gli altri. Un negozio escluso o già certamente indisponibile non si lancia: scrivi `saltato` con il motivo. Se l'indisponibilità non è certa, prova.
 
 ### Tetti (valori unici: per tarare, cambia solo qui)
 - **N = 8**: i migliori N di ogni negozio ricevono la verifica approfondita.
-- Catalogo: max 3 pagine; una nuova pagina solo se l'ultima ha dato un candidato nuovo e pertinente.
+- **K = 10**: soglia di qualità per negozio. Il negozio smette di leggere quando ha K candidati **idonei**, contati su tutte le sue ricerche. Idoneo = tipo di capo giusto, esclusioni rispettate (sempre attive e passate), almeno un colore della palette, budget rispettato, taglia disponibile o non verificata (non idoneo solo se verificata non disponibile); composizione assente = idoneo, `da verificare`. Non serve un voto: il voto resta al chiamante e ordina i risultati.
+- Catalogo: tetto di sicurezza di 6 pagine per ricerca, solo per limitare crediti e tempo. Si legge una nuova pagina solo se K non è raggiunto e l'ultima ha dato un candidato idoneo nuovo.
 - Firecrawl: max 3 prodotti per negozio.
-- Vinted: max 12 annunci aperti per ricerca, uno alla volta.
+- Vinted: max 12 annunci aperti per ricerca, uno alla volta; ti fermi prima se hai K idonei.
 - Taglie: 1 tentativo per prodotto, poi "non verificata".
 - Errori: un tentativo per ogni livello di lettura della skill del negozio, poi `errore` col motivo.
 
@@ -77,17 +82,18 @@ Un livello di lettura che fallisce (403, 503, pagina vuota, strumento assente, b
 
 ### Per negozio
 - **Taglia.** Su Vinted è un filtro nella ricerca (principale e alternativa insieme): gli annunci sono già nella taglia, non si controlla annuncio per annuncio. Negli altri negozi è un controllo di disponibilità sul prodotto trovato (vedi "Verifica approfondita").
+- **Dan John.** Solo Firecrawl con `location: {country: "IT"}` (senza, il sito reindirizza al negozio USA); l'accesso diretto è bloccato da un controllo anti-robot. Se compare il controllo anti-robot, `errore`: non provare vie alternative. La lettura delle schede (`.js`) conta nel tetto Firecrawl: oltre il tetto composizione `da verificare` e taglia "non verificata".
 - **Vinted.** Parte dopo gli altri; pausa tra un annuncio e l'altro; gli annunci oltre il tetto si leggono dal catalogo.
 - **Amazon.** Firecrawl solo per verificare Prime sui migliori N; alla prima verifica fallita, fail-fast.
 - **OVS e Zalando.** Taglie non verificate con Firecrawl: scrivi "non verificata".
 - **Foto.** Il sub-agente riporta l'URL in `immagine`; la foto la scarica il chiamante.
   - **Zara** (obbligatorio, precede "gratuito prima"): per ciascuno dei migliori N uno scrape Firecrawl in formato `summary` (il formato `images` costa circa 10 volte di più) e `og:image` dai metadati; riusa uno scrape già fatto per lo stesso prodotto. Fuori dal tetto Firecrawl. **Il passo è concluso solo quando ogni migliore N di Zara ha `immagine` oppure un motivo nell'esito** ("foto Zara: non ottenute (motivo)", `immagine` "-").
   - **Vinted:** per i migliori N, dall'annuncio già aperto, leggi `og:image` con una riga di JavaScript.
-  - **Spada Roma, Zalando:** l'URL, se già visibile nei dati letti.
+  - **Spada Roma, Zalando, Dan John:** l'URL, se già visibile nei dati letti.
   - **OVS, Doppelganger, Decathlon, Amazon e ogni altro caso:** "-".
 
 ### Senza sub-agenti
-Ricerca sequenziale con la skill di ciascun negozio scelto, nell'ordine Decathlon, Doppelganger, OVS, Zalando, Zara, Spada Roma, Amazon, Vinted. Indicalo nell'esito.
+Ricerca sequenziale con la skill di ciascun negozio scelto, nell'ordine Decathlon, Doppelganger, OVS, Zalando, Zara, Spada Roma, Dan John, Amazon, Vinted. Indicalo nell'esito.
 
 ## 4. Formato richiesto ai sub-agenti
 Raggruppa per negozio, senza ripeterlo su ogni riga. Riporta solo valori letti; dato mancante: "-".
@@ -109,7 +115,7 @@ Raggruppa per negozio, senza ripeterlo su ogni riga. Riporta solo valori letti; 
 Max 5 candidati per negozio in `tabella`; nessun limite in `grezzo`.
 
 ### Output su file (solo con `output: grezzo` e `cartella`)
-Ogni sub-agente scrive i suoi candidati in `<cartella>/<negozio>.jsonl` e NON li restituisce in chat. Nome file: negozio in minuscolo, senza spazi (`doppelganger`, `spadaroma`, `ovs`, `zara`, `zalando`, `vinted`, `decathlon`, `amazon`).
+Ogni sub-agente scrive i suoi candidati in `<cartella>/<negozio>.jsonl` e NON li restituisce in chat. Nome file: negozio in minuscolo, senza spazi (`doppelganger`, `spadaroma`, `danjohn`, `ovs`, `zara`, `zalando`, `vinted`, `decathlon`, `amazon`).
 Una riga JSON per candidato, con queste chiavi:
 - `negozio` (nome visibile), `titolo`, `prezzo` (numero, senza €), `colore`, `composizione`, `vestibilita`, `link`;
 - `taglia`: "<taglia> disponibile", "<taglia> non disponibile" o "<taglia> non verificata" (es. "L disponibile");
