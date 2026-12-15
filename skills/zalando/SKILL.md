@@ -12,7 +12,7 @@ Per ogni pagina prova in quest'ordine e passa al livello dopo se lo strumento no
 1. **WebFetch** sull'URL, con un prompt che chiede "testo esatto" dei campi.
 2. **Parallel Search**: tool `web_fetch` del connettore (parametri `urls`, `objective`, `session_id` fisso per tutta la conversazione, `model_name`). Restituisce estratti mirati.
 3. **Jina Reader**: WebFetch su `https://r.jina.ai/<URL completo>`. Se il risultato è lungo (>100.000 caratteri) rileggi con `offset: 100000`.
-4. **Firecrawl** (`firecrawl_scrape`): solo per le taglie (vedi sotto) o se i livelli 1-3 falliscono.
+4. **Firecrawl** (`firecrawl_scrape`): solo se i livelli 1-3 falliscono. Mai per le sole taglie (≈5 crediti a scheda).
 Dì in una riga quale via hai usato ("letto via WebFetch", "via Firecrawl, ~5 crediti").
 
 ## Input
@@ -29,7 +29,7 @@ Con la catena sopra, prompt: "Prezzo, prezzo pieno/sconto, colore, composizione,
 - Foto: `og:image` / URL immagine `img01.ztat.net`, se disponibile.
 
 ## Passo 3 — Taglie (SOLO se servono)
-I livelli gratuiti NON mostrano quali taglie sono disponibili o esaurite. Se l'utente ha indicato una taglia o chiede la disponibilità, per i soli 3 candidati migliori usa Firecrawl: `firecrawl_scrape` sulla scheda con `formats:["json"]`, schema `{sizes:[{size, available:boolean}]}`, prompt "Per ogni taglia dì se è disponibile o esaurita" (≈5 crediti a scheda). Se non hanno indicato taglia, scrivi "taglie non verificate" e non spendere crediti.
+I livelli gratuiti NON mostrano quali taglie sono disponibili o esaurite. Se l'utente ha indicato una taglia o chiede la disponibilità, NON usare Firecrawl per leggerle (≈5 crediti a scheda, solo per lo stock): se c'è un browser apri la scheda e leggi le taglie selezionabili, altrimenti scrivi "taglie non verificate" e non spendere crediti.
 
 ## Se Firecrawl non accetta `json`
 Alcuni connettori Firecrawl non hanno il formato `json` né `jsonOptions`. In quel caso non usare Firecrawl per le taglie: il testo della pagina le elenca senza dire quali sono esaurite. Se c'è un browser, apri la scheda e leggi quali taglie sono selezionabili; altrimenti scrivi "taglie non verificate" e dai il link. Non considerare disponibile una taglia solo perché è elencata.

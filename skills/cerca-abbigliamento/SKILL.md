@@ -74,14 +74,14 @@ Un livello di lettura che fallisce (403, 503, pagina vuota, strumento assente, b
 
 **Letture corte.** Solo i campi del passo 4, non pagine intere; testo, non screenshot.
 
-**Verifica approfondita sui migliori N.** Ogni sub-agente restituisce tutti i candidati pertinenti (livello 1) e approfondisce solo i suoi migliori N, ordinati per: (1) rispetta tutte le esclusioni; (2) colore più in alto in `colori`; (3) meno fibre non naturali; (4) taglia già visibile come disponibile; (5) prezzo più basso. Per loro: verifica la taglia principale (la seconda solo se la prima non c'è) e raccogli il livello 2. Gli altri: taglia "non verificata", niente livello 2. Ogni candidato pertinente resta nei risultati, anche fuori dai primi N; il voto lo dà il chiamante.
+**Verifica approfondita sui migliori N.** Ogni sub-agente restituisce tutti i candidati pertinenti (livello 1) e approfondisce solo i suoi migliori N, ordinati per: (1) rispetta tutte le esclusioni; (2) colore più in alto in `colori`; (3) meno fibre non naturali; (4) taglia già visibile come disponibile; (5) prezzo più basso. Per loro: riporta la taglia principale (la seconda solo se la prima non c'è) solo se la fonte la mostra senza costi aggiuntivi (vedi "Fonti"), e raccogli il livello 2. Gli altri: taglia "non verificata", niente livello 2. Ogni candidato pertinente resta nei risultati, anche fuori dai primi N; il voto lo dà il chiamante.
 
 **Taglia ambigua** (es. "M/L") o **composizione assente** dal catalogo: apri la scheda, entro i Tetti.
 
-**Fonti.** Segui l'ordine indicato nella skill del negozio; Firecrawl solo come riserva o per lo stock per taglia ("gratuito prima", da passare ai sub-agenti). Le fonti gratuite possono essere in cache da giorni: prezzo e disponibilità si confermano sul link.
+**Fonti.** Segui l'ordine indicato nella skill del negozio; Firecrawl solo come riserva ("gratuito prima", da passare ai sub-agenti). **Mai Firecrawl solo per controllare lo stock per taglia**: la taglia si riporta se è già visibile con strumenti gratuiti (connettore, JSON pubblici, browser) o se arriva nella stessa lettura che serve comunque per altri dati (es. composizione su Dan John); altrimenti scrivi "non verificata" senza spendere crediti. Le fonti gratuite possono essere in cache da giorni: prezzo e disponibilità si confermano sul link.
 
 ### Per negozio
-- **Taglia.** Su Vinted è un filtro nella ricerca (principale e alternativa insieme): gli annunci sono già nella taglia, non si controlla annuncio per annuncio. Negli altri negozi è un controllo di disponibilità sul prodotto trovato (vedi "Verifica approfondita").
+- **Taglia.** Su Vinted è un filtro nella ricerca (principale e alternativa insieme): gli annunci sono già nella taglia, non si controlla annuncio per annuncio. Negli altri negozi la disponibilità si riporta solo dove costa poco o niente (vedi "Fonti"): altrimenti "non verificata".
 - **Dan John.** Solo Firecrawl con `location: {country: "IT"}` (senza, il sito reindirizza al negozio USA); l'accesso diretto è bloccato da un controllo anti-robot. Se compare il controllo anti-robot, `errore`: non provare vie alternative. La lettura delle schede (`.js`) conta nel tetto Firecrawl: oltre il tetto composizione `da verificare` e taglia "non verificata".
 - **Vinted.** Parte dopo gli altri; pausa tra un annuncio e l'altro; gli annunci oltre il tetto si leggono dal catalogo.
 - **Amazon.** Firecrawl solo per verificare Prime sui migliori N; alla prima verifica fallita, fail-fast.

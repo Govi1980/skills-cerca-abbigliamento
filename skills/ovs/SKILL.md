@@ -11,7 +11,7 @@ Niente browser: così funziona anche da telefono.
 Per ogni pagina prova in quest'ordine e passa al livello dopo se lo strumento non c'è, dà errore, pagina vuota, o manca il dato chiave:
 1. **Jina Reader**: WebFetch su `https://r.jina.ai/<URL completo>`. **Le pagine OVS sono lunghe (~190.000 caratteri) e WebFetch ne legge solo 100.000 alla volta: i prodotti e la composizione stanno nella parte oltre, quindi rileggi con `offset: 100000`** (testato: ricerca con 5 prodotti e prezzi; scheda con prezzo, composizione e taglie con stato "disponibilità limitata"). Lo stato per taglia è parziale: "limitata" non vuol dire esaurita e per alcune taglie manca.
 2. **Parallel Search** `web_fetch` (`urls`, `objective`, `session_id`, `model_name`): composizione, prezzo, materiale, vestibilità e cura sulla scheda, senza bisogno di offset; non mostra le taglie.
-3. **Firecrawl** (`firecrawl_scrape`): solo per lo stato definitivo delle taglie, o se 1-2 falliscono.
+3. **Firecrawl** (`firecrawl_scrape`): solo se 1-2 falliscono. Mai per lo stato definitivo delle taglie (costa crediti): riporta lo stato parziale dei livelli gratuiti.
 Dì in una riga quale via hai usato. I livelli gratuiti possono restituire pagine in cache di alcuni giorni.
 
 Sito: `https://www.ovs.it/it/it/` (Salesforce Commerce Cloud). Nessuna API pubblica né repo GitHub affidabile: si legge il sito.
@@ -31,7 +31,7 @@ Filtri utili: aggiungi alla query genere/colore ("donna", "uomo", "bambino", "bl
 
 ## Passo 2: scheda prodotto
 
-Per ogni URL scelto applica la catena di lettura (prompt: "prezzo, composizione esatta, descrizione, vestibilità, cura, colori, taglie con stato"). Usa Firecrawl con `formats: ["json"]`, `maxAge: 0` e questo `jsonOptions` SOLO se l'utente ha indicato una taglia o chiede la disponibilità definitiva, e per al massimo 3 schede; altrimenti riporta lo stato parziale dei livelli gratuiti dicendolo:
+Per ogni URL scelto applica la catena di lettura (prompt: "prezzo, composizione esatta, descrizione, vestibilità, cura, colori, taglie con stato"). Usa Firecrawl con `formats: ["json"]`, `maxAge: 0` e questo `jsonOptions` solo come riserva quando 1-2 non leggono la scheda, per al massimo 3 schede, e mai solo per la disponibilità; altrimenti riporta lo stato parziale dei livelli gratuiti dicendolo:
 
 ```json
 {
