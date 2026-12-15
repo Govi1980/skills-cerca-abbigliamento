@@ -18,11 +18,11 @@ Passa al livello dopo se lo strumento non c'è, dà errore o pagina vuota. Dì i
 URL: `https://spadaroma.com/search/suggest.json?q=<query%20codificata>&resources[type]=product&resources[limit]=10`
 Prompt WebFetch: "Elenca per ogni prodotto: title, handle, price, compare_at_price_min, available, tags (Colore_, Gruppo_), type, immagine."
 - I `tags` danno colore (`Colore_MARRONE`) e gruppo (`Gruppo_Pantaloni`): usali per filtrare.
-- Cerca per parole del titolo: termine italiano semplice ("pantaloni", "camicia", "giacca", "maglia"), poi filtra per colore/materiale. Se non c'è nulla, prova un sinonimo.
+- Cerca per parole del titolo: termine italiano semplice ("pantaloni", "camicia", "giacca", "maglia"), poi filtra per colore/materiale. Il suggest dà al massimo 10 prodotti: se dopo il primo termine i candidati idonei sono meno di K (soglia del chiamante; senza chiamante, 5) prova un secondo termine (sinonimo: "maglia" per maglione, "pullover", o il nome di un colore della famiglia), poi al massimo un terzo; fermati appena arrivi a K. Unisci i risultati per `handle`, senza doppioni.
 - Scarta `available: false`. Link prodotto: `https://spadaroma.com/products/<handle>` (senza parametri `?_pos=...`).
 
 ## Passo 2 — Scheda (primi 5 pertinenti, mai più di 8)
-Pagina `https://spadaroma.com/products/<handle>` con WebFetch, prompt: "Riporta il testo esatto della sezione COMPOSIZIONE e della DESCRIZIONE (materiale, vestibilità, tasche, chiusura, lavaggio, misure), il prezzo, e le taglie disponibili. Ignora spedizioni e resi."
+Prima il `.js` (vedi sotto) via Jina: dà taglie, prezzo e descrizione in una sola lettura. La pagina `https://spadaroma.com/products/<handle>` con WebFetch solo se la descrizione del `.js` è vuota (composizione assente) o se Jina non risponde; WebFetch sulle pagine prodotto può dare 429, quindi non è il primo tentativo. Prompt: "Riporta il testo esatto della sezione COMPOSIZIONE e della DESCRIZIONE (materiale, vestibilità, tasche, chiusura, lavaggio, misure), il prezzo, e le taglie disponibili. Ignora spedizioni e resi."
 - Esempio reale: composizione "Tessuto: Lana 100%", taglie 46–58.
 - Per le taglie in modo esatto: `https://spadaroma.com/products/<handle>.js` (via Jina o Firecrawl): `variants[]` con `option1` = taglia e `available` true/false; prezzi in centesimi (9500 = 95,00 €; `compare_at_price` = prezzo pieno → sconto). Descrizione spesso vuota: se manca scrivi "non indicato".
 
