@@ -84,7 +84,7 @@ def testo(html):
 def fibre(desc):
     """Ritorna (percentuale non naturale o None, composizione breve o None, scarto_certo).
     La fodera e l'imbottitura non contano. scarto_certo = nominate solo fibre non naturali."""
-    desc = re.sub(r"\b(fodera|foderato|interno|imbottitura)\b[^.;]*", " ", desc, flags=re.I)
+    desc = re.sub(rf"\b(fodera|foderato|imbottitura|imbottito)\b[^.;,]*(?:,\s*(?:\d{{1,3}}\s*%|(?:{FIBRE})\b)[^.;,]*)*", " ", desc, flags=re.I)
     dopo = re.findall(rf"\b({FIBRE})\b\s*(\d{{1,3}})\s*%", desc, re.I)          # "Cotone 98% Elastan 2%"
     prima = re.findall(rf"(\d{{1,3}})\s*%\s*(?:di\s+)?\b({FIBRE})\b", desc, re.I)  # "100% lana"
     coppie = [(p, n) for n, p in dopo] if len(dopo) > len(prima) else prima
