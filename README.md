@@ -7,6 +7,16 @@ Storico delle mie skill per cercare abbigliamento online.
 
 Ogni commit è uno snapshot delle skill installate.
 
+## Installazione
+
+In Claude Code:
+
+```
+/plugin install cerca-abbigliamento --marketplace Govi1980/skills-cerca-abbigliamento
+```
+
+Gli aggiornamenti seguono i commit del repo (il plugin non fissa un numero di versione).
+
 ## Licenza
 
 Copyright (c) 2026 Govi1980. Tutti i diritti restano all'autore.

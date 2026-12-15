@@ -1,0 +1,15 @@
+{
+  "name": "govi1980-negozi",
+  "description": "Skill per cercare abbigliamento sui negozi online (Amazon, Decathlon, Doppelganger, OVS, Spada Roma, Vinted, Zalando, Zara).",
+  "owner": { "name": "Govi1980", "url": "https://github.com/Govi1980" },
+  "plugins": [
+    {
+      "name": "cerca-abbigliamento",
+      "source": "./",
+      "description": "Cerca capi, scarpe e cappelli sui negozi scelti, in parallelo, con confronto o risultati grezzi.",
+      "license": "CC-BY-NC-4.0",
+      "repository": "https://github.com/Govi1980/skills-cerca-abbigliamento",
+      "category": "shopping"
+    }
+  ]
+}
