@@ -14,6 +14,14 @@ Il sito è Shopify: ha JSON pubblici, quindi la lettura è precisa. Solo abbigli
 4. **Firecrawl** (`firecrawl_scrape`, `formats:["markdown"]`): riserva, ~1 credito per JSON, ~5 per la query di composizione.
 Passa al livello dopo se lo strumento non c'è, dà errore o pagina vuota. Dì in una riga quale via hai usato.
 
+## Passo 0 — Script del catalogo (preferito, 0 crediti)
+Se hai Bash e `python3`, dalla cartella della skill:
+`python3 -I scripts/spadaroma.py --tipo "maglia|maglione|pullover|cardigan" --colori marrone,cammello --taglia L --budget 100 --escludi "<regex>" --limite 10`
+- `--tipo`: regex su titolo e tipo (il capo e i suoi sinonimi); `--colori`: nomi dei colori della palette, confrontati coi tag `Colore_<NOME>`; `--limite` = K del chiamante; `--escludi` e `--fibre` (massimo % non naturali, default 20) sono facoltativi.
+- Legge tutto il catalogo (3 chiamate, cache di un'ora) e stampa solo i candidati già filtrati (slim, fibre, polo in maglia, budget, taglia) più una riga `ESITO` con i contatori: sono il livello 1, non rileggere il catalogo. Dì che la via è "products.json".
+- Composizione "da verificare" o "percentuali non indicate": per i migliori N apri la scheda come al Passo 2.
+- Se stampa `ERRORE`, o mancano Bash o `python3`, passa ai Passi 1-2. Con 429 non ripetere lo script.
+
 ## Passo 1 — Ricerca
 URL: `https://spadaroma.com/search/suggest.json?q=<query%20codificata>&resources[type]=product&resources[limit]=10`
 Prompt WebFetch: "Elenca per ogni prodotto: title, handle, price, compare_at_price_min, available, tags (Colore_, Gruppo_), type, immagine."
