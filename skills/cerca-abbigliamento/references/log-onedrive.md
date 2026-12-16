@@ -32,6 +32,7 @@ Markdown, con queste sezioni, in quest'ordine:
 | negozio | via di lettura | letti | idonei | scarti (slim/fibre/polo/taglia/budget/colore/altro) | pagine | stop | chiamate | crediti Firecrawl | durata (s) | errore | letto (car., stima) | esito |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 
+- Le righe di Operazioni e Ripieghi si ottengono con `python3 -I "${CLAUDE_SKILL_DIR}/scripts/contatori.py" somma <cartella> --log` (cartella dei contatori del passo 3 di SKILL.md); non riscriverle a memoria.
 - durata: dalla riga `agente` di `token-sessione.py` (misurata, solo Code); senza, `-`.
 - errore: codice o parola riportata dal sub-agente (es. `403`, `429`, `captcha`, `strumento negato`); `-` se nessuno.
 - letto: stima, vedi `log-token.md`; in Code, dove ci sono i token veri, `-`.

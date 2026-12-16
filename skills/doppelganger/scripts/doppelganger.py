@@ -3,9 +3,14 @@
 Uso:
   doppelganger.py search "camicia bianca" [--limit 12]
   doppelganger.py product DGCC1002FR [--color "DK SKY"]   (accetta anche l'URL)
-Output: JSON su stdout.
+  doppelganger.py cerca --query "camicia bianca" [--query "camicia lino"] --taglia L --budget 100 \
+        [--escludi REGEX] [--fibre 20] [--limite 10] [--contatori CARTELLA]
+Output: JSON su stdout, tranne `cerca`: righe `titolo | prezzo | colori | composizione | taglia | vestibilita | link | immagine`
+piu' una riga ESITO con i contatori (il principale lo lancia senza sub-agente). I colori in taglia sono elencati,
+non filtrati: il confronto con la palette lo fa il chiamante. Con --contatori scrive CARTELLA/doppelganger.txt
+nel formato fisso di cerca-abbigliamento/scripts/contatori.py.
 """
-import argparse, html, json, re, sys, urllib.parse, urllib.request
+import argparse, html, json, os, re, sys, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 BASE = "https://www.doppelganger.it"
@@ -103,12 +108,124 @@ def product(ref, color_filter=None):
     }
 
 
+NATURALI = ("cotone", "cotton", "lino", "linen", "canapa", "lana", "wool", "merino", "cashmere", "seta", "silk", "alpaca", "mohair")
+NON_NAT = ("poliestere", "polyester", "acrilico", "acrylic", "poliammide", "poliamide", "nylon", "polyamide", "elastan",
+           "elastane", "lycra", "viscosa", "viscose", "modal", "modale", "lyocell", "tencel", "acetato", "poliuretano")
+
+
+def fibre_non_naturali(comp):
+    """(percentuale non naturale o None, scarto_certo). Senza percentuali: None; solo fibre non naturali nominate: certo."""
+    comp = re.sub(r"\b(fodera|lining|imbottitura)\b[^.;]*", " ", comp or "", flags=re.I)
+    fib = "|".join(NATURALI + NON_NAT)
+    dopo = re.findall(rf"\b({fib})\b\s*(\d{{1,3}})\s*%", comp, re.I)          # "Cotone 98% Elastan 2%"
+    prima = re.findall(rf"(\d{{1,3}})\s*%\s*(?:di\s+)?\b({fib})\b", comp, re.I)  # "100% lana"
+    coppie = [(p, n) for n, p in dopo] if len(dopo) > len(prima) else prima
+    if coppie:
+        return sum(int(p) for p, n in coppie if n.lower() in NON_NAT), False
+    nom = {w.lower() for w in re.findall(r"[A-Za-zà-ù]+", comp)}
+    return None, bool(nom & set(NON_NAT)) and not (nom & set(NATURALI))
+
+
+def cerca(a):
+    """Ricerca completa senza sub-agente: cerca, filtra e legge le schede solo per la taglia richiesta."""
+    escl = re.compile(a.escludi, re.I) if a.escludi else None
+    sc = dict(slim=0, fibre=0, polo=0, taglia=0, budget=0, colore=0, altro=0)
+    chiamate, trovati = 0, {}
+    for q in a.query:
+        chiamate += 1
+        for r in search(q, 12)["risultati"]:
+            trovati.setdefault(r["pid"], r)
+    ok, letti = [], 0
+    for r in trovati.values():
+        if len(ok) >= a.limite or letti >= a.max_schede:
+            break
+        nome = r.get("nome") or ""
+        if not r.get("disponibile"):
+            sc["altro"] += 1; continue
+        if r.get("prezzo_eur") is not None and float(r["prezzo_eur"]) > a.budget:
+            sc["budget"] += 1; continue
+        if re.search(r"\bslim\b", nome, re.I):
+            sc["slim"] += 1; continue
+        if escl and escl.search(nome):
+            sc["altro"] += 1; continue
+        letti += 1
+        base = variation(r["pid"]); chiamate += 1
+        at = attrs(base)
+        comp, vest = at.get("Composizione") or "", at.get("Vestibilità") or ""
+        tipo = at.get("Tipo") or ""
+        if re.search(r"\bpolo\b", nome, re.I) and re.search(r"maglia|maglieria|lana|cashmere|merino|knit", nome + " " + tipo + " " + comp, re.I) \
+                and not re.search(r"piqu[eé]|jersey", nome + " " + comp, re.I):
+            sc["polo"] += 1; continue
+        if re.search(r"\bslim\b", vest, re.I):
+            sc["slim"] += 1; continue
+        if escl and escl.search(" ".join([nome, tipo, vest, at.get("Dettagli") or ""])):
+            sc["altro"] += 1; continue
+        nn, certo = fibre_non_naturali(comp)
+        if certo or (nn is not None and nn > a.fibre):
+            sc["fibre"] += 1; continue
+        va = {x["id"]: x for x in base.get("variationAttributes", [])}
+        colori = [v["value"] for v in va.get("color", {}).get("values", [])] or [None]
+        taglie = [v["value"] for v in va.get("size", {}).get("values", [])] or [None]
+        if a.taglia:
+            taglie = [t for t in taglie if t and t.upper() == a.taglia.upper()]
+            if not taglie:
+                sc["taglia"] += 1; continue
+
+        def check(job):
+            c, t = job
+            try:
+                p = variation(r["pid"], c, t)
+                return c, bool(p.get("available") and p.get("readyToOrder"))
+            except Exception:
+                return c, None
+        with ThreadPoolExecutor(8) as ex:
+            esiti = list(ex.map(check, [(c, t) for c in colori for t in taglie]))
+        chiamate += len(esiti)
+        liberi = sorted({c for c, o in esiti if o and c})
+        if not liberi and not all(o is None for _, o in esiti):
+            sc["taglia"] += 1; continue
+        tg = f"{a.taglia} disponibile" if a.taglia and liberi else ("-" if not a.taglia else f"{a.taglia} non verificata")
+        prezzo = r.get("prezzo_eur")
+        ok.append((float(prezzo) if prezzo is not None else 0.0,
+                   " | ".join(x.replace("|", "/").replace("\n", " ").strip() for x in (
+                       nome, f"{float(prezzo):.2f}" if prezzo is not None else "-", ", ".join(liberi) or "-",
+                       comp[:80] or "da verificare", tg, vest or "-", r.get("url") or "-", "-"))))
+    ok.sort(key=lambda x: x[0])
+    for _, riga in ok:
+        print(riga)
+    stato = "ok" if ok else "nessun risultato"
+    stop = "K" if len(ok) >= a.limite else ("schede" if letti >= a.max_schede else "finiti")
+    print(f"ESITO: {stato}, {len(ok)} risultati, via Salesforce JSON, {chiamate} chiamate, 0 crediti | contatori: letti {letti}, "
+          f"idonei {len(ok)}, scarti slim {sc['slim']} fibre {sc['fibre']} polo {sc['polo']} taglia {sc['taglia']} budget {sc['budget']} "
+          f"colore {sc['colore']} altro {sc['altro']}, pagine {len(a.query)}, stop {stop}")
+    if a.contatori:
+        os.makedirs(a.contatori, exist_ok=True)
+        coppie = [("esito", stato), ("risultati", len(ok)), ("via", "Salesforce JSON"), ("chiamate", chiamate), ("crediti", 0),
+                  ("letti", letti), ("idonei", len(ok))] + list(sc.items()) + [("pagine", len(a.query)), ("stop", stop),
+                  ("errore", "-"), ("ripieghi", "-"), ("letto", 0)]
+        tmp = os.path.join(a.contatori, f".doppelganger.{os.getpid()}")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write("\n".join(f"{k}={v}" for k, v in coppie) + "\n")
+        os.replace(tmp, os.path.join(a.contatori, "doppelganger.txt"))
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("cerca"); c.add_argument("--query", action="append", required=True)
+    c.add_argument("--taglia", default=""); c.add_argument("--budget", type=float, default=1e9)
+    c.add_argument("--escludi", default=""); c.add_argument("--fibre", type=int, default=20)
+    c.add_argument("--limite", type=int, default=10); c.add_argument("--max-schede", type=int, default=12)
+    c.add_argument("--contatori", default="")
     s = sub.add_parser("search"); s.add_argument("q"); s.add_argument("--limit", type=int, default=12)
     p = sub.add_parser("product"); p.add_argument("ref"); p.add_argument("--color")
     a = ap.parse_args()
+    if a.cmd == "cerca":
+        try:
+            cerca(a)
+        except Exception as e:
+            print(f"ERRORE: {e}"); sys.exit(2)
+        sys.exit(0)
     try:
         res = search(a.q, a.limit) if a.cmd == "search" else product(a.ref, a.color)
     except Exception as e:
