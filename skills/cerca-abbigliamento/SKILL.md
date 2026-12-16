@@ -68,7 +68,7 @@ Un livello di lettura che fallisce (403, 503, pagina vuota, strumento assente, b
 **Si ferma subito**, senza vie alternative, solo per: permesso negato (`saltato: strumento negato (<nome>)`), CAPTCHA o controllo anti-robot, 429. Sul 429 di Vinted smetti di aprire annunci, leggi i restanti dal catalogo e scrivi `429`.
 
 ### Per tutti i negozi
-**Prompt minimo per sub-agente:** nome della skill, criteri (tipo, colori, taglia/e nel formato del negozio, budget, genere), esclusioni (sempre attive + passate), formato del passo 4, regole di questo passo. Se `cartella` è presente, aggiungi il nome del suo file (`<cartella>/<negozio>.jsonl`) e il testo di `references/output-file.md` (vedi "Output su file" al passo 4). Il giudizio (voti, profili colore, misure del corpo) resta al principale.
+**Prompt minimo per sub-agente:** nome della skill, criteri (tipo, colori, taglia/e nel formato del negozio, budget, genere), esclusioni (sempre attive + passate), formato del passo 4, regole di questo passo, e di chiudere con i contatori del passo 7 (anche `letto`). Se `cartella` è presente, aggiungi il nome del suo file (`<cartella>/<negozio>.jsonl`) e il testo di `references/output-file.md` (vedi "Output su file" al passo 4). Il giudizio (voti, profili colore, misure del corpo) resta al principale.
 
 **Varianti colore.** Se un prodotto ha più colori e alcuni sono in palette, valuta ogni variante, anche se la scheda mostra per primo un altro colore. Ogni variante idonea è un candidato separato, con il suo link se diverso.
 
@@ -136,7 +136,7 @@ Una riga per negozio scelto:
 - `saltato` + motivo
 - `errore` + motivo (es. "429")
 
-Per ogni negozio `ok` aggiungi nella riga i contatori: letti, idonei, scarti per motivo (slim, fibre, polo, taglia, budget, colore, altro), pagine, motivo dello stop (K, pagine, finiti, errore).
+Per ogni negozio `ok` aggiungi nella riga i contatori: letti, idonei, scarti per motivo (slim, fibre, polo, taglia, budget, colore, altro), pagine, motivo dello stop (K, pagine, finiti, errore), e `letto`: somma dei caratteri dei risultati degli strumenti, valutata a occhio e arrotondata a 5.000 (è una stima; se non la sai, `-`). Chiamate e crediti Firecrawl li conta il sub-agente, non li stima.
 
 ## 8. Log della ricerca (sempre)
-A fine ricerca, dopo aver consegnato i risultati, leggi `${CLAUDE_SKILL_DIR}/references/log-onedrive.md` e seguilo. Il passo non si salta: un solo file di log per ricerca su OneDrive; se OneDrive non funziona, il file spiega il ripiego locale.
+A fine ricerca, dopo aver consegnato i risultati, leggi `${CLAUDE_SKILL_DIR}/references/log-onedrive.md` e seguilo. Il passo non si salta: un solo file di log per ricerca su OneDrive; se OneDrive non funziona, il file spiega il ripiego locale. Il log registra anche il consumo (tipo per ogni valore: misurato, contato, stimato, dichiarato; vedi `references/log-token.md`). Annota l'ora di inizio della ricerca per quel passo.

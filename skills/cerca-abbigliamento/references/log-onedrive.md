@@ -29,18 +29,22 @@ Markdown, con queste sezioni, in quest'ordine:
 - taglia, budget: sì/no impostati (mai i valori)
 
 ## Operazioni
-| negozio | via di lettura | letti | idonei | scarti (slim/fibre/polo/taglia/budget/colore/altro) | pagine | stop | chiamate | crediti Firecrawl | esito |
-|---|---|---|---|---|---|---|---|---|---|
+| negozio | via di lettura | letti | idonei | scarti (slim/fibre/polo/taglia/budget/colore/altro) | pagine | stop | chiamate | crediti Firecrawl | letto (car., stima) | esito |
+|---|---|---|---|---|---|---|---|---|---|---|
 
 ## Totali
 - risultati mostrati: <n>
 - durata: <secondi>
 - sub-agenti: <sì|no (sequenziale)>
-- token: <stima>
+
+## Consumo
+<tabella `voce | valore | tipo | metodo`, compilata secondo log-token.md>
+
+Limiti: <riga fissa di log-token.md>
 ```
 
-## Token
-In chat i token sono solo una stima: scrivi `~<n> (stima)`. Per sub-agente indica il valore solo se lo vedi davvero, con la stessa dicitura. Mai inventare precisione.
+## Consumo e token
+Leggi `${CLAUDE_SKILL_DIR}/references/log-token.md` e compila la sezione `## Consumo` come descritto. In chat i token reali non sono visibili: ogni valore ha il tipo misurato, contato, stimato o dichiarato. Mai un valore senza tipo, mai precisione inventata.
 
 ## Privacy
 Mai taglia, budget, prezzi dei capi, nomi o altri dati personali: nel log solo conteggi, parametri tecnici e il fatto che un filtro era impostato.
