@@ -138,5 +138,5 @@ Una riga per negozio scelto:
 
 Per ogni negozio `ok` aggiungi nella riga i contatori: letti, idonei, scarti per motivo (slim, fibre, polo, taglia, budget, colore, altro), pagine, motivo dello stop (K, pagine, finiti, errore).
 
-## 8. Log locale (facoltativo)
-A fine ricerca controlla se esiste `~/.claude/hooks/log-ricerca.sh`. Se non esiste, salta il passo senza dirlo e non leggere altro. Se esiste, leggi `${CLAUDE_SKILL_DIR}/references/log-locale.md` e seguilo.
+## 8. Log della ricerca (sempre)
+A fine ricerca, dopo aver consegnato i risultati, leggi `${CLAUDE_SKILL_DIR}/references/log-onedrive.md` e seguilo. Il passo non si salta: un solo file di log per ricerca su OneDrive; se OneDrive non funziona, il file spiega il ripiego locale.
