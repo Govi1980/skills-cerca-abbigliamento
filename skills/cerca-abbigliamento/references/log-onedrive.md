@@ -3,7 +3,7 @@
 Si scrive **sempre**, a fine ricerca della skill `cerca-abbigliamento`, dopo aver consegnato i risultati all'utente. Un solo file per ricerca.
 
 ## Dove
-- Cartella: `7.Claude/3.GuardaRoba/1.LogFileRicerche` (nella radice di OneDrive). Se manca, creala.
+- Cartella: `7.Claude/3.GuardaRoba/2.LogFileRicerche` (nella radice di OneDrive). Se manca, creala.
 - Nome: `yyyymmdd_capo.md`. Data di oggi; `capo` = tipo di capo in minuscolo, senza accenti, spazi come `-` (es. `20261216_pantaloni-chino.md`). Se il file esiste già, aggiungi `_2`, `_3`, ... Non sovrascrivere mai un log.
 
 ## Come
