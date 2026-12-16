@@ -1,6 +1,6 @@
 ---
 name: amazon
-description: Cerca su Amazon (amazon.it di default) con il browser, oppure, se il browser non è disponibile (per esempio da telefono), con strumenti gratuiti (Parallel, Jina) per trovare i prodotti e Firecrawl solo per verificare Prime sulle schede finaliste, in due modalità, abbigliamento o prodotto generico, e restituisce le migliori opzioni con prezzo, venditore, recensioni e link. Usala quando l'utente chiede di cercare, trovare o confrontare qualcosa su Amazon, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su Amazon.
+description: Cerca su Amazon (amazon.it di default) senza browser (bloccato su amazon.it): Parallel (gratis) per trovare i prodotti, Crawl4AI sul Mac se disponibile, Firecrawl solo per verificare Prime sulle schede finaliste, in due modalità, abbigliamento o prodotto generico, e restituisce le migliori opzioni con prezzo, venditore, recensioni e link. Usala quando l'utente chiede di cercare, trovare o confrontare qualcosa su Amazon, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su Amazon.
 ---
 
 # Amazon search
@@ -32,30 +32,31 @@ Per i campi non essenziali, se mancano, cerca senza quel filtro e non chiedere.
 
 ## Scegli lo strumento
 
-1. Se sono disponibili Claude in Chrome o il browser integrato, usa il **browser** (sezione "Come cercare con il browser").
-2. Se non ci sono strumenti browser, o se il browser non risponde, passa alla **ricerca gratuita** (sezione "Come cercare con strumenti gratuiti"). È il caso tipico dell'app per telefono.
-3. Per verificare **Prime** (regola fissa) sulle 2-3 opzioni finaliste, senza browser serve **Firecrawl** (sezione "Come cercare con Firecrawl"). Se non è disponibile, scrivi per ogni opzione "Prime non verificato".
+Il browser integrato su amazon.it è bloccato dall'app: **non usarlo e non riprovare**. Vai subito ai livelli sotto, in quest'ordine. Il browser di Claude in Chrome si usa solo se è già disponibile e l'utente lo chiede.
+
+1. **Parallel** (`web_search` / `web_fetch`, gratis): primo livello, vedi "Come cercare con Parallel".
+2. **Crawl4AI sul Mac** (se esiste `~/.venvs/crawl4ai`): vedi "Come cercare con Crawl4AI". Usalo quando Parallel non basta o per leggere più schede in fretta.
+3. **Firecrawl**: solo per verificare **Prime** sulle 2-3 opzioni finaliste (regola fissa). Se non è disponibile, scrivi per ogni opzione "Prime non verificato".
 4. Se non è disponibile nessuno strumento, dillo all'utente e fermati. Non inventare risultati.
 
-Quando non usi il browser, dillo in una riga all'inizio della risposta ("Browser non disponibile, uso Parallel/Jina").
+Scrivi in una riga all'inizio della risposta quali canali hai usato ("Browser non usato, uso Parallel + Firecrawl per Prime"), e **registra nel log il canale usato** per ogni passo (Parallel, Crawl4AI, Firecrawl, browser).
 
-## Come cercare con il browser
+## Come cercare con Parallel (primo livello)
 
-1. Apri prima la homepage di Amazon nel browser disponibile (Claude in Chrome o browser integrato), poi fai la ricerca. Una navigazione diretta alla ricerca può dare una pagina di errore o un controllo anti-robot.
-2. Cerca l'articolo e applica i filtri: Prime (sempre), prezzo massimo, voto minimo solo se indicato e, per l'abbigliamento, taglia e colore.
-   - Per leggere i risultati usa `javascript_tool` sulla pagina di ricerca invece di leggere tutta la pagina: estrai dalle card organiche (`[data-component-type="s-search-result"]`, escludendo quelle "Sponsored") `data-asin`, titolo, prezzo, voto, numero di recensioni e il badge Prime. Così gli ASIN e i link `/dp/<ASIN>` sono esatti. Se il selettore non restituisce nulla (Amazon cambia il markup), torna a leggere il testo della pagina.
-3. Tra i risultati Prime, preferisci "Spedito e venduto da Amazon" o venditori con valutazione alta. Segnala quando il venditore è terzo.
-4. Leggi risultati e pagine prodotto. Controlla prezzo finale con spedizione, tempi di consegna e politica di reso. Se la scheda mostra lo storico prezzi (es. "prezzo più basso negli ultimi 30 giorni"), riportalo: dice se il prezzo attuale è buono. Se non c'è, non scriverlo.
-5. Abbigliamento: leggi nelle recensioni se la taglia calza piccola o grande. Prodotto generico: controlla che le specifiche corrispondano ai requisiti e, per accessori e ricambi, la compatibilità.
-6. Diffida di segnali di recensioni false: molte recensioni 5 stelle in poco tempo, marchi sconosciuti con nome casuale, recensioni generiche non legate al prodotto. Segnalalo se lo noti.
-7. Scegli 3-5 opzioni migliori per articolo.
+1. `web_search` con parole italiane e specifiche (es. "blazer uomo slim fit amazon.it") per trovare le schede `/dp/<ASIN>`.
+2. `web_fetch` (`urls`, `objective`, `session_id` fisso) sulle schede candidate e sulla pagina di ricerca `https://www.amazon.it/s?k=<parole+italiane+specifiche>&s=review-rank` (+ `&rh=p_36%3A-<centesimi>` per il prezzo massimo). Legge titolo, prezzo, composizione, taglie, voto e recensioni. Jina (`r.jina.ai`) dal cloud dà 403: non usarlo.
+3. I testi di ricerca sono rumorosi e il badge **Prime non è riconoscibile**: non dichiarare Prime da questo livello. Escludi gli sponsorizzati e gli articoli fuori tema.
+4. Gli ASIN letti dagli estratti possono essere imprecisi: prima di dare un link apri la scheda `/dp/<ASIN>` e controlla il titolo.
+5. Per le 2-3 opzioni finaliste verifica Prime, venditore e taglie (Crawl4AI o Firecrawl). Altrimenti "Prime non verificato".
 
-## Come cercare con strumenti gratuiti (senza browser)
-Per scoprire i prodotti, prima di spendere crediti Firecrawl:
-1. **Parallel Search** `web_fetch` (`urls`, `objective`, `session_id` fisso, `model_name`) oppure **Jina** (WebFetch su `https://r.jina.ai/<URL>`) sull'URL di ricerca `https://www.amazon.it/s?k=<parole+italiane+specifiche>&s=review-rank` (+ `&rh=p_36%3A-<centesimi>` per il prezzo massimo). Testato: restituiscono titoli, prezzi, link `/dp/<ASIN>`. WebFetch diretto dà 503.
-2. I testi sono molto rumorosi (>400.000 caratteri) e il badge **Prime non è riconoscibile**: non dichiarare Prime da questi livelli. Escludi gli sponsorizzati e gli articoli fuori tema.
-3. Gli ASIN letti dagli estratti possono essere imprecisi: prima di dare un link apri la scheda `/dp/<ASIN>` e controlla il titolo.
-4. Per le 2-3 opzioni finaliste, verifica Prime, venditore e taglie con Firecrawl (sezione sotto, passo 4). Se non puoi, "Prime non verificato".
+## Come cercare con Crawl4AI (sul Mac)
+
+Solo se esiste `~/.venvs/crawl4ai` (verifica con `ls`) e hai un terminale sul Mac. Chrome parte invisibile; ricerca e schede richiedono circa 15 secondi.
+
+1. Scrivi uno script breve che usa `AsyncWebCrawler` per aprire l'URL di ricerca (stessi parametri di Parallel) e le schede `/dp/<ASIN>`, e stampa il markdown. Lancialo con `~/.venvs/crawl4ai/bin/python`.
+2. Dalla pagina di ricerca estrai per le card organiche (non Sponsored): ASIN, titolo, prezzo, voto, recensioni, badge Prime. Dalla scheda: venditore, spedizione, taglie, composizione.
+3. Se Amazon mostra CAPTCHA o pagina vuota, fermati e passa al livello successivo. Non provare aggiramenti.
+4. Non installare Crawl4AI da solo: se manca, salta il livello.
 
 ## Come cercare con Firecrawl
 
