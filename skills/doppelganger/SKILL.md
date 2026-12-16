@@ -9,9 +9,11 @@ Sito: Salesforce Commerce Cloud, locale `it_IT`. Nessun login, nessun browser: b
 
 ## Metodo A — script (se hai esecuzione codice con rete)
 
+`${CLAUDE_SKILL_DIR}` è la cartella di questo SKILL.md, quindi il comando funziona da qualsiasi cartella di lavoro. Se la variabile non è stata sostituita, scrivi al suo posto il percorso assoluto della cartella che contiene questo file. Se lo script non si trova, passa al Metodo B.
+
 ```bash
-python3 -I scripts/doppelganger.py search "camicia bianca" --limit 10
-python3 -I scripts/doppelganger.py product DGCC1002FR --color "DK SKY"
+python3 -I "${CLAUDE_SKILL_DIR}/scripts/doppelganger.py" search "camicia bianca" --limit 10
+python3 -I "${CLAUDE_SKILL_DIR}/scripts/doppelganger.py" product DGCC1002FR --color "DK SKY"
 ```
 
 - `search` → pid, nome, prezzo, url. Il testo cerca nel nome: non filtra per colore.

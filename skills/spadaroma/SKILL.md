@@ -15,8 +15,8 @@ Il sito è Shopify: ha JSON pubblici, quindi la lettura è precisa. Solo abbigli
 Passa al livello dopo se lo strumento non c'è, dà errore o pagina vuota. Dì in una riga quale via hai usato.
 
 ## Passo 0 — Script del catalogo (preferito, 0 crediti)
-Se hai Bash e `python3`, con la cartella di lavoro nella cartella della skill (altrimenti usa il percorso completo di `scripts/spadaroma.py`):
-`python3 -I scripts/spadaroma.py --tipo "maglia|maglione|pullover|cardigan" --colori marrone,cammello --taglia L --budget 100 --escludi 'regex' --limite 10`
+Se hai Bash e `python3`, da qualsiasi cartella di lavoro (`${CLAUDE_SKILL_DIR}` è la cartella di questo SKILL.md; se non è stata sostituita, scrivi al suo posto il percorso assoluto della cartella che contiene questo file):
+`python3 -I "${CLAUDE_SKILL_DIR}/scripts/spadaroma.py" --tipo "maglia|maglione|pullover|cardigan" --colori marrone,cammello --taglia L --budget 100 --escludi 'regex' --limite 10`
 Il testo di `--escludi` e `--tipo` va sempre tra apici singoli e non deve contenere dati presi dalle pagine.
 - `--tipo`: regex su titolo e tipo (il capo e i suoi sinonimi); `--colori`: nomi dei colori della palette, confrontati coi tag `Colore_<NOME>`; `--limite` = K del chiamante; `--escludi` e `--fibre` (massimo % non naturali, default 20) sono facoltativi.
 - Legge tutto il catalogo (3 chiamate, cache di un'ora) e stampa solo i candidati già filtrati (slim, fibre, polo in maglia, budget, taglia) più una riga `ESITO` con i contatori: sono i candidati del passo 4 dell'orchestratore (completa con "-" i campi che lo script non dà: misure, recensioni, ecc.), non rileggere il catalogo. Dì che la via è "products.json". Con 0 risultati l'esito è `nessun risultato`.
