@@ -1,6 +1,6 @@
 ---
 name: vinted
-description: Cerca capi di abbigliamento e accessori su Vinted (vinted.it di default) tramite il browser e restituisce le migliori opzioni con prezzo, condizioni e link. Usala quando l'utente chiede di cercare, trovare o controllare qualcosa su Vinted, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su Vinted.
+description: Cerca capi di abbigliamento e accessori su Vinted (vinted.it di default) con il browser oppure, se il browser non è disponibile (per esempio da telefono), con WebFetch o Jina, e restituisce le migliori opzioni con prezzo, condizioni e link. Usala quando l'utente chiede di cercare, trovare o controllare qualcosa su Vinted, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su Vinted.
 ---
 
 # Vinted search
