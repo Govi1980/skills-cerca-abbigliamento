@@ -1,6 +1,6 @@
-# Log locale (facoltativo)
+# Log locale (ripiego)
 
-Leggi questo file solo se esiste `~/.claude/hooks/log-ricerca.sh`, a fine ricerca della skill `cerca-abbigliamento`.
+Ripiego del log OneDrive (`log-onedrive.md`): leggi questo file solo se OneDrive non è disponibile o fallisce, e solo se esiste `~/.claude/hooks/log-ricerca.sh`.
 
 Eseguilo con un solo comando Bash, una chiamata per negozio e una per la ricerca; se fallisce, salta senza dirlo. Mai taglia, budget o altri dati personali: lo script scarta le chiavi non previste.
 - Negozio: `log-ricerca.sh negozio negozio=<nome> letti=<n> idonei=<n> scarti_slim=<n> scarti_fibre=<n> scarti_polo=<n> scarti_taglia=<n> scarti_budget=<n> scarti_colore=<n> scarti_altro=<n> pagine=<n> stop=<K|pagine|finiti|errore> chiamate=<n> crediti_fc=<n> via=<via di lettura> token=<token del sub-agente, solo se li vedi>`
