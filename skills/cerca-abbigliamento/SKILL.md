@@ -136,7 +136,7 @@ Una riga per negozio scelto:
 - `saltato` + motivo
 - `errore` + motivo (es. "429")
 
-Per ogni negozio `ok` aggiungi nella riga i contatori: letti, idonei, scarti per motivo (slim, fibre, polo, taglia, budget, colore, altro), pagine, motivo dello stop (K, pagine, finiti, errore), e `letto`: somma dei caratteri dei risultati degli strumenti, valutata a occhio e arrotondata a 5.000 (è una stima; se non la sai, `-`). Chiamate e crediti Firecrawl li conta il sub-agente, non li stima.
+Per ogni negozio `ok` aggiungi nella riga i contatori: letti, idonei, scarti per motivo (slim, fibre, polo, taglia, budget, colore, altro), pagine, motivo dello stop (K, pagine, finiti, errore), `errore` (codice o parola, `-` se nessuno), `ripieghi` (catena dei livelli provati, es. `Jina:403 > Parallel:ok`) e `letto`: somma dei caratteri dei risultati degli strumenti, valutata a occhio e arrotondata a 5.000 (è una stima; se non la sai, `-`). Chiamate e crediti Firecrawl li conta il sub-agente, non li stima.
 
 ## 8. Log della ricerca (sempre)
 A fine ricerca, dopo aver consegnato i risultati, leggi `${CLAUDE_SKILL_DIR}/references/log-onedrive.md` e seguilo. Il passo non si salta: un solo file di log per ricerca su OneDrive; se OneDrive non funziona, il file spiega il ripiego locale. Il log registra anche il consumo (tipo per ogni valore: misurato, contato, stimato, dichiarato; vedi `references/log-token.md`). Annota l'ora di inizio della ricerca per quel passo.

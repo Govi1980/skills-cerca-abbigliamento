@@ -29,13 +29,23 @@ Markdown, con queste sezioni, in quest'ordine:
 - taglia, budget: sì/no impostati (mai i valori)
 
 ## Operazioni
-| negozio | via di lettura | letti | idonei | scarti (slim/fibre/polo/taglia/budget/colore/altro) | pagine | stop | chiamate | crediti Firecrawl | letto (car., stima) | esito |
-|---|---|---|---|---|---|---|---|---|---|---|
+| negozio | via di lettura | letti | idonei | scarti (slim/fibre/polo/taglia/budget/colore/altro) | pagine | stop | chiamate | crediti Firecrawl | durata (s) | errore | letto (car., stima) | esito |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+
+- durata: dalla riga `agente` di `token-sessione.py` (misurata, solo Code); senza, `-`.
+- errore: codice o parola riportata dal sub-agente (es. `403`, `429`, `captcha`, `strumento negato`); `-` se nessuno.
+- letto: stima, vedi `log-token.md`; in Code, dove ci sono i token veri, `-`.
+
+## Ripieghi
+Una riga per ogni livello di lettura provato e fallito, nell'ordine; il livello riuscito chiude la catena. Se nessun negozio ha ripiegato, scrivi `nessuno`.
+| negozio | ordine | livello/strumento | esito (ok o codice errore) |
+|---|---|---|---|
 
 ## Totali
 - risultati mostrati: <n>
 - durata: <secondi>
 - sub-agenti: <sì|no (sequenziale)>
+- modello: <modello usato dal principale e dai sub-agenti; da `token-sessione.py` in Code, altrimenti quello che conosci o `sconosciuto`>
 
 ## Consumo
 <tabella `voce | valore | tipo | metodo`, compilata secondo log-token.md>
