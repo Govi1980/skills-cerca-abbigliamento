@@ -33,9 +33,9 @@ Composizione assente: tieni il capo e marca `da verificare`.
 Altrimenti mostra tre domande a scelta multipla (max 4 voci ciascuna) nello stesso giro, titolo "In quali negozi cerco? (1 di 3)", "(2 di 3)" e "(3 di 3)", con il testo "Seleziona i negozi. Nessuna selezione in tutte = tutti.":
 - 1: Zara (consigliato; uomo/donna); Zalando (consigliato; taglie spesso non verificabili); OVS (consigliato).
 - 2: Spada Roma (consigliato; solo uomo, elegante); Dan John (solo uomo; solo Firecrawl); Doppelganger (solo uomo).
-- 3: Vinted (consigliato; usato, solo Ottimo o meglio, browser, lento); Decathlon (sport/outdoor); Amazon (solo Prime, molti crediti).
+- 3: Vinted (consigliato; usato, solo Ottimo o meglio, lento; funziona anche senza browser); Decathlon (sport/outdoor); Amazon (solo Prime, molti crediti).
 
-Senza menu: elenco numerato, accetta "1, 3 e 5" o "tutti". Nessuna selezione o "tutti" = tutti i negozi del passo 3, esclusi quelli non pertinenti al genere (Doppelganger, Spada Roma e Dan John se donna) e quelli non disponibili (browser non collegato). Un negozio non scelto non si lancia.
+Senza menu: elenco numerato, accetta "1, 3 e 5" o "tutti". Nessuna selezione o "tutti" = tutti i negozi del passo 3, esclusi quelli non pertinenti al genere (Doppelganger, Spada Roma e Dan John se donna). Il browser non collegato non esclude nessun negozio: Vinted e Amazon passano alla lettura di pagine web (WebFetch, Jina), come da loro skill. Un negozio non scelto non si lancia.
 
 **Colori.** Chiedi sempre "Come cerco i colori?" (una scelta), anche se i colori sono già passati. Nello stesso giro delle domande sui negozi, se presenti:
 1. `Tutti i colori della palette`: una ricerca per colore. Dà più prodotti ma costa di più: prima di partire scrivi "N colori × M negozi = X ricerche"; se X supera 40, chiedi conferma.
@@ -49,7 +49,7 @@ Con le opzioni 3 o 4, prima del secondo menu leggi `${CLAUDE_SKILL_DIR}/referenc
 **Principale.** Delega ogni lettura ai sub-agenti e giudica le righe che riceve (eccezione: "Senza sub-agenti").
 
 Un sub-agente per negozio scelto, tutti nello stesso turno (Vinted a parte). Ognuno usa la skill del suo negozio:
-`decathlon`, `doppelganger` (solo uomo), `danjohn` (solo uomo), `ovs`, `zalando`, `zara`, `spadaroma` (solo uomo), `vinted` (browser, lento), `amazon` (modalità abbigliamento per capi, scarpe e cappelli; modalità prodotto generico per ogni altro articolo).
+`decathlon`, `doppelganger` (solo uomo), `danjohn` (solo uomo), `ovs`, `zalando`, `zara`, `spadaroma` (solo uomo), `vinted` (browser se collegato, altrimenti WebFetch o Jina; lento), `amazon` (modalità abbigliamento per capi, scarpe e cappelli; modalità prodotto generico per ogni altro articolo).
 
 Un negozio senza risultati o in errore non ferma gli altri. Un negozio escluso o già certamente indisponibile non si lancia: scrivi `saltato` con il motivo. Se l'indisponibilità non è certa, prova.
 
@@ -58,7 +58,7 @@ Un negozio senza risultati o in errore non ferma gli altri. Un negozio escluso o
 - **K = 10**: soglia di qualità per negozio. Il negozio smette di leggere quando ha K candidati **idonei**, contati su tutte le sue ricerche. Idoneo = tipo di capo giusto, esclusioni rispettate (sempre attive e passate), almeno un colore della palette, budget rispettato, taglia disponibile o non verificata (non idoneo solo se verificata non disponibile); composizione assente = idoneo, `da verificare`. Non serve un voto: il voto resta al chiamante e ordina i risultati.
 - Catalogo: tetto di sicurezza di 6 pagine per ricerca, solo per limitare crediti e tempo. Si legge una nuova pagina solo se K non è raggiunto e l'ultima ha dato un candidato idoneo nuovo.
 - Firecrawl: max 3 prodotti per negozio.
-- Vinted: max 12 annunci aperti per ricerca, uno alla volta; ti fermi prima se hai K idonei.
+- Vinted: max 12 annunci aperti per ricerca, uno alla volta; ti fermi prima se hai K idonei. Senza browser vale lo stesso tetto per gli annunci letti con WebFetch o Jina.
 - Taglie: 1 tentativo per prodotto, poi "non verificata".
 - Errori: un tentativo per ogni livello di lettura della skill del negozio, poi `errore` col motivo.
 
@@ -90,7 +90,7 @@ Un livello di lettura che fallisce (403, 503, pagina vuota, strumento assente, b
 - **OVS, Zalando e Decathlon.** Taglie non verificate con Firecrawl: scrivi "non verificata".
 - **Foto.** Il sub-agente riporta l'URL in `immagine`; la foto la scarica il chiamante.
   - **Zara** (obbligatorio, precede "gratuito prima"): per ciascuno dei migliori N uno scrape Firecrawl in formato `summary` (il formato `images` costa circa 10 volte di più) e `og:image` dai metadati; riusa uno scrape già fatto per lo stesso prodotto. Fuori dal tetto Firecrawl. **Il passo è concluso solo quando ogni migliore N di Zara ha `immagine` oppure un motivo nell'esito** ("foto Zara: non ottenute (motivo)", `immagine` "-").
-  - **Vinted:** per i migliori N, dall'annuncio già aperto, leggi `og:image` con una riga di JavaScript.
+  - **Vinted:** per i migliori N, dall'annuncio già aperto, leggi `og:image` con una riga di JavaScript. Senza browser, prendi l'URL della foto se è già nel testo letto (catalogo o annuncio); altrimenti "-".
   - **Spada Roma, Zalando, Dan John:** l'URL, se già visibile nei dati letti.
   - **OVS, Doppelganger, Decathlon, Amazon e ogni altro caso:** "-".
 
