@@ -2,7 +2,9 @@
 """Spada Roma: legge l'intero catalogo pubblico (Shopify products.json, ~3 chiamate),
 filtra in codice e stampa solo i candidati. Sola lettura, solo libreria standard.
 Uso: spadaroma.py --tipo "maglia|maglione|pullover" --colori marrone,cammello \
-        --taglia L --budget 100 [--escludi REGEX] [--limite 10] [--fibre 20]
+        --taglia L --budget 100 [--escludi REGEX] [--limite 10] [--fibre 20] [--contatori CARTELLA]
+--contatori: scrive CARTELLA/spadaroma.txt nel formato fisso di cerca-abbigliamento/scripts/contatori.py,
+cosi' il principale puo' lanciare lo script senza sub-agente e sommare i contatori con lo stesso script.
 Exit 2 = errore (rete, regex non valida, filtro troppo lento): usare la catena di lettura della skill.
 Regole: taglia assente su un prodotto che ha altre taglie = non disponibile; senza --taglia si tengono
 solo i prodotti con almeno una variante disponibile; composizione senza percentuali = tenuta, da verificare."""
@@ -102,6 +104,15 @@ def fibre(desc):
     return None, None, False
 
 
+def scrivi_contatori(cartella, coppie):
+    """Formato fisso chiave=valore, uno per riga (vedi cerca-abbigliamento/scripts/contatori.py)."""
+    os.makedirs(cartella, exist_ok=True)
+    tmp = os.path.join(cartella, f".spadaroma.{os.getpid()}")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(f"{k}={v}" for k, v in coppie) + "\n")
+    os.replace(tmp, os.path.join(cartella, "spadaroma.txt"))
+
+
 def pulito(s, n=120):
     return re.sub(r"[|\r\n\t]+", " ", s or "").strip()[:n]
 
@@ -115,6 +126,7 @@ def main():
     ap.add_argument("--escludi", default="", help="regex extra su titolo, tipo, tag e descrizione")
     ap.add_argument("--fibre", type=int, default=20, help="massimo %% di fibre non naturali")
     ap.add_argument("--limite", type=int, default=10, help="massimo candidati stampati (K)")
+    ap.add_argument("--contatori", default="", help="cartella dove scrivere spadaroma.txt (contatori in formato fisso)")
     a = ap.parse_args()
     try:
         tipo = re.compile(a.tipo, re.I)
@@ -180,6 +192,12 @@ def main():
     for _, riga in ok[:a.limite]:
         print(riga)
     stato = "ok" if ok else "nessun risultato"
+    if a.contatori:
+        scrivi_contatori(a.contatori, [("esito", stato), ("risultati", min(len(ok), a.limite)), ("via", "products.json"),
+                         ("chiamate", chiamate), ("crediti", 0), ("letti", letti), ("idonei", len(ok))]
+                         + [(k, v) for k, v in sc.items()]
+                         + [("pagine", chiamate), ("stop", "K" if len(ok) >= a.limite else "finiti"),
+                            ("errore", "-"), ("ripieghi", "-"), ("letto", 0)])
     print(f"ESITO: {stato}, {min(len(ok), a.limite)} risultati, via products.json, {chiamate} chiamate"
           f"{' (cache)' if cache else ''}, 0 crediti | contatori: letti {letti}, idonei {len(ok)}, "
           f"scarti slim {sc['slim']} fibre {sc['fibre']} polo {sc['polo']} taglia {sc['taglia']} "

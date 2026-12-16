@@ -12,7 +12,7 @@ Si legge solo al passo "Log della ricerca", per compilare la sezione `## Consumo
 Una tabella `voce | valore | tipo | metodo`, con queste voci, nell'ordine. Una voce non ricavabile ha valore `non disponibile`; mai ometterla, mai inventarla.
 
 1. **crediti Firecrawl** – somma dei crediti riportati dalle risposte Firecrawl, per negozio (colonna già nella tabella Operazioni). Tipo `misurato`; se un sub-agente non li ha riportati, `-`.
-2. **chiamate agli strumenti** e **pagine/schede lette** – somma dei contatori dei sub-agenti. Tipo `contato`.
+2. **chiamate agli strumenti** e **pagine/schede lette** – somma dei contatori dei negozi, dalla riga `TOTALE` di `contatori.py somma` (i contatori sono scritti su file da sub-agenti e script, non riportati in chat). Tipo `contato`.
 **Dove ci sono dati veri (riga 6, Claude Code), non scrivere le righe 3 e 4**: scrivi `non scritta: dati misurati disponibili`. Le stime restano solo come ripiego in chat.
 
 3. **contenuto letto (caratteri)** – somma dei `letto` riportati dai sub-agenti (vedi SKILL.md, "Esito per negozio"), più i caratteri delle risposte restituite. Tipo `stimato`: i sub-agenti lo valutano a occhio, arrotondato a 5.000. Se un sub-agente non lo riporta, scrivi quanti negozi mancano.

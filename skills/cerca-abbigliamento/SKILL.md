@@ -48,10 +48,25 @@ Con le opzioni 3 o 4, prima del secondo menu leggi `${CLAUDE_SKILL_DIR}/referenc
 ## 3. Ricerche in parallelo
 **Principale.** Delega ogni lettura ai sub-agenti e giudica le righe che riceve (eccezione: "Senza sub-agenti").
 
-Un sub-agente per negozio scelto, tutti nello stesso turno (Vinted a parte). Ognuno usa la skill del suo negozio:
-`decathlon`, `doppelganger` (solo uomo), `danjohn` (solo uomo), `ovs`, `zalando`, `zara`, `spadaroma` (solo uomo), `vinted` (browser se collegato, altrimenti WebFetch o Jina; lento), `amazon` (modalità abbigliamento per capi, scarpe e cappelli; modalità prodotto generico per ogni altro articolo).
+Un sub-agente per negozio scelto, tutti nello stesso turno (Vinted a parte), **tranne Spada Roma e Doppelganger**, che il principale lancia direttamente con lo script (vedi "Senza sub-agente: script"). Ognuno usa la skill del suo negozio:
+`decathlon`, `danjohn` (solo uomo), `ovs`, `zalando`, `zara`, `vinted` (browser se collegato, altrimenti WebFetch o Jina; lento), `amazon` (modalità abbigliamento per capi, scarpe e cappelli; modalità prodotto generico per ogni altro articolo); `spadaroma` e `doppelganger` (solo uomo) con lo script.
 
 Un negozio senza risultati o in errore non ferma gli altri. Un negozio escluso o già certamente indisponibile non si lancia: scrivi `saltato` con il motivo. Se l'indisponibilità non è certa, prova.
+
+### Controllo prima del lancio (gratuito, senza leggere pagine)
+Prima di lanciare un sub-agente guarda tra i tuoi strumenti (nessuna chiamata di rete) se il negozio ha almeno un livello di lettura utilizzabile. Se nessun livello è utilizzabile, scrivi `saltato: <motivo>` e non lanciarlo (un sub-agente parte con un costo fisso alto, inutile se non può leggere nulla):
+- **Zara**: connettore Zara (`zara_search`) oppure Parallel, WebFetch o Firecrawl.
+- **Zalando, OVS, Decathlon, Amazon senza browser**: almeno uno tra WebFetch, Parallel, Firecrawl.
+- **Dan John**: Firecrawl.
+- **Amazon e Vinted con browser**: se il browser non si apre o non è collegato, non è un motivo per saltare: passano alla lettura di pagine web.
+Un livello presente ma che poi fallisce non si sa in anticipo: in quel caso si prova, come da "Quando fermarsi".
+
+### Sub-agenti leggeri
+Un sub-agente parte con un costo fisso di contesto (istruzioni e definizioni di tutti gli strumenti che vede), misurato attorno ai 108.000 token. Per ridurlo:
+- Dove la piattaforma lascia scegliere gli strumenti del sub-agente, passa solo quelli del negozio: lettura di pagine web (WebFetch, Parallel `web_fetch`, Jina via WebFetch), `firecrawl_scrape` dove la skill lo prevede come riserva, il connettore Zara per Zara, il browser solo per Vinted e Amazon, e Bash (solo per scrivere i contatori). Niente Notion, Canva, Gmail, Drive, OneDrive, ricerca nel registro dei connettori, ecc.
+- Dove non si può limitare, scrivi nel prompt: "usa solo gli strumenti di lettura che servono alla skill del negozio; non cercare né caricare altri strumenti, connettori o skill".
+- Il prompt resta minimo (vedi sotto): non incollare la skill del negozio né l'intero SKILL.md; il sub-agente la apre da solo.
+Se uno strumento necessario manca al sub-agente, vale la catena della skill del negozio (livello successivo): la qualità non cambia.
 
 ### Tetti (valori unici: per tarare, cambia solo qui)
 - **N = 8**: i migliori N di ogni negozio ricevono la verifica approfondita.
@@ -65,10 +80,12 @@ Un negozio senza risultati o in errore non ferma gli altri. Un negozio escluso o
 ### Quando fermarsi
 Un livello di lettura che fallisce (403, 503, pagina vuota, strumento assente, browser non collegato) non ferma il negozio: il sub-agente passa al livello successivo della skill di quel negozio. Scrive `saltato` o `errore` con il motivo solo quando sono falliti tutti i livelli.
 
-**Si ferma subito**, senza vie alternative, solo per: permesso negato (`saltato: strumento negato (<nome>)`), CAPTCHA o controllo anti-robot, 429. Sul 429 di Vinted smetti di aprire annunci, leggi i restanti dal catalogo e scrivi `429`.
+**Si ferma subito**, senza vie alternative, solo per: permesso negato (`saltato: strumento negato (<nome>)`), CAPTCHA o controllo anti-robot, 429 **del negozio**.
+
+**429: lettore o negozio?** Un 429 del *lettore* (limite di Jina, Parallel, WebFetch o Firecrawl: l'errore cita lo strumento o il suo piano, o lo stesso strumento funziona su un altro sito) non ferma il negozio: passa al lettore successivo della skill (un solo tentativo per livello) e annota `<strumento>:429` in `ripieghi`. Il 429 è *del negozio* se arriva da una chiamata diretta al sito (connettore, script, browser, catalogo) o se due lettori diversi lo danno sulla stessa pagina: allora il negozio si ferma e scrivi `errore: 429`. Sul 429 di Vinted smetti di aprire annunci, leggi i restanti dal catalogo e scrivi `429`. Dubbio: tratta come 429 del lettore e prova il livello successivo.
 
 ### Per tutti i negozi
-**Prompt minimo per sub-agente:** nome della skill, criteri (tipo, colori, taglia/e nel formato del negozio, budget, genere), esclusioni (sempre attive + passate), formato del passo 4, regole di questo passo, e di chiudere con i contatori del passo 7 (anche `letto`). Se `cartella` è presente, aggiungi il nome del suo file (`<cartella>/<negozio>.jsonl`) e il testo di `references/output-file.md` (vedi "Output su file" al passo 4). Il giudizio (voti, profili colore, misure del corpo) resta al principale.
+**Prompt minimo per sub-agente:** nome della skill, criteri (tipo, colori, taglia/e nel formato del negozio, budget, genere), esclusioni (sempre attive + passate), formato del passo 4, regole di questo passo, e di chiudere scrivendo i contatori su file come sotto. Se `cartella` è presente, aggiungi il nome del suo file (`<cartella>/<negozio>.jsonl`) e il testo di `references/output-file.md` (vedi "Output su file" al passo 4). Il giudizio (voti, profili colore, misure del corpo) resta al principale.
 
 **Varianti colore.** Se un prodotto ha più colori e alcuni sono in palette, valuta ogni variante, anche se la scheda mostra per primo un altro colore. Ogni variante idonea è un candidato separato, con il suo link se diverso.
 
@@ -93,6 +110,17 @@ Un livello di lettura che fallisce (403, 503, pagina vuota, strumento assente, b
   - **Vinted:** per i migliori N, dall'annuncio già aperto, leggi `og:image` con una riga di JavaScript. Senza browser, prendi l'URL della foto se è già nel testo letto (catalogo o annuncio); altrimenti "-".
   - **Spada Roma, Zalando, Dan John:** l'URL, se già visibile nei dati letti.
   - **OVS, Doppelganger, Decathlon, Amazon e ogni altro caso:** "-".
+
+### Contatori su file
+Prima di lanciare, scegli la cartella `<tmp>/cerca-abbigliamento-<yyyymmdd-hhmm>` (`<tmp>` = `${TMPDIR:-/tmp}`) e passala ai sub-agenti. Ogni sub-agente, finita la lettura, scrive i suoi contatori con un solo comando:
+`python3 -I "${CLAUDE_SKILL_DIR}/scripts/contatori.py" scrivi <cartella> <negozio> esito=ok risultati=6 via=Jina chiamate=14 crediti=0 letti=20 idonei=8 slim=2 fibre=3 polo=0 taglia=1 budget=0 colore=6 altro=0 pagine=2 stop=K errore=- ripieghi='Jina:403>Parallel:ok' letto=40000`
+Numeri interi, `-` se ignoti; `letto` = caratteri letti a occhio, arrotondati a 5.000; `ripieghi` = livelli provati in ordine con l'esito di ciascuno (`ok` o codice). Lo script rifiuta chiavi o valori non validi: il sub-agente non scrive altro formato. Passa il percorso assoluto dello script (come `${CLAUDE_SKILL_DIR}` per il sub-agente). Senza Bash il sub-agente chiude con le stesse chiavi in una riga di chat, come prima. Il sub-agente non riporta in chat chiamate né scarti: solo i candidati.
+
+### Senza sub-agente: script (Spada Roma e Doppelganger)
+Con Bash e `python3`, il principale legge il negozio direttamente, senza sub-agente: costo nullo di contesto fisso, 0 crediti.
+- **Spada Roma:** `python3 -I "${CLAUDE_SKILL_DIR}/../spadaroma/scripts/spadaroma.py" --tipo '<regex>' --colori <palette> --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>` (tipo ed esclusioni tra apici singoli, mai testo preso dalle pagine).
+- **Doppelganger:** `python3 -I "${CLAUDE_SKILL_DIR}/../doppelganger/scripts/doppelganger.py" cerca --query '<termine>' [--query '<sinonimo>'] --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>`. Elenca i colori disponibili in taglia, non li filtra: lo fai tu confrontandoli con la palette (colore non in palette = scarto `colore`; correggi i contatori `idonei`/`colore` nell'esito, il file non si riscrive).
+Le righe stampate sono i candidati del passo 4 (completa i campi mancanti con "-"). Per i migliori N dove composizione o taglia sono `da verificare` apri la scheda con la skill del negozio. Se lo script stampa `ERRORE`, se mancano Bash o `python3`, o se il percorso non si trova: lancia il sub-agente come per gli altri negozi, con la skill del negozio. Filtri ed esclusioni non cambiano: gli script applicano le stesse regole (slim, fibre, polo in maglia, budget, taglia).
 
 ### Senza sub-agenti
 Ricerca sequenziale con la skill di ciascun negozio scelto, nell'ordine Decathlon, Doppelganger, OVS, Zalando, Zara, Spada Roma, Dan John, Amazon, Vinted. Indicalo nell'esito.
@@ -136,7 +164,7 @@ Una riga per negozio scelto:
 - `saltato` + motivo
 - `errore` + motivo (es. "429")
 
-Per ogni negozio `ok` aggiungi nella riga i contatori: letti, idonei, scarti per motivo (slim, fibre, polo, taglia, budget, colore, altro), pagine, motivo dello stop (K, pagine, finiti, errore), `errore` (codice o parola, `-` se nessuno), `ripieghi` (catena dei livelli provati, es. `Jina:403 > Parallel:ok`) e `letto`: somma dei caratteri dei risultati degli strumenti, valutata a occhio e arrotondata a 5.000 (è una stima; se non la sai, `-`). Chiamate e crediti Firecrawl li conta il sub-agente, non li stima.
+I contatori non li ricostruisci a memoria né li chiedi in chat ai sub-agenti: esegui `python3 -I "${CLAUDE_SKILL_DIR}/scripts/contatori.py" somma <cartella>`. Stampa una riga per negozio con letti, idonei, scarti per motivo (slim, fibre, polo, taglia, budget, colore, altro), pagine, motivo dello stop, `errore`, `ripieghi`, `letto` (stima a occhio, multipli di 5.000), chiamate e crediti Firecrawl, più una riga `TOTALE`. Copia quelle righe nell'esito; la riga di un negozio senza file (sub-agente senza Bash o che non ha scritto) la completi con quanto ti ha riportato in chat, altrimenti `-`. Chiamate e crediti Firecrawl li conta chi esegue, non si stimano.
 
 ## 8. Log della ricerca (sempre)
-A fine ricerca, dopo aver consegnato i risultati, leggi `${CLAUDE_SKILL_DIR}/references/log-onedrive.md` e seguilo. Il passo non si salta: un solo file di log per ricerca su OneDrive; se OneDrive non funziona, il file spiega il ripiego locale. Il log registra anche il consumo (tipo per ogni valore: misurato, contato, stimato, dichiarato; vedi `references/log-token.md`). Annota l'ora di inizio della ricerca per quel passo.
+A fine ricerca, dopo aver consegnato i risultati, leggi `${CLAUDE_SKILL_DIR}/references/log-onedrive.md` e seguilo. Il passo non si salta: un solo file di log per ricerca su OneDrive; se OneDrive non funziona, il file spiega il ripiego locale. Il log registra anche il consumo (tipo per ogni valore: misurato, contato, stimato, dichiarato; vedi `references/log-token.md`). Annota l'ora di inizio della ricerca per quel passo. Le tabelle Operazioni e Ripieghi del log si ottengono con `contatori.py somma <cartella> --log` (stessa cartella del passo 3): copia le righe stampate.

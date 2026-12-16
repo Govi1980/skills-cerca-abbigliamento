@@ -16,6 +16,7 @@ python3 -I "${CLAUDE_SKILL_DIR}/scripts/doppelganger.py" search "camicia bianca"
 python3 -I "${CLAUDE_SKILL_DIR}/scripts/doppelganger.py" product DGCC1002FR --color "DK SKY"
 ```
 
+- `cerca` (ricerca completa, pensata per `cerca-abbigliamento`, che la lancia direttamente senza sub-agente): `cerca --query "camicia bianca" [--query "camicia lino"] --taglia L --budget 100 [--escludi 'regex'] [--fibre 20] [--limite 10] [--contatori <cartella>]`. Cerca, scarta slim, polo in maglia, fibre non naturali oltre il limite, budget e taglia non disponibile, legge le schede solo per la taglia indicata e stampa righe `titolo | prezzo | colori disponibili in taglia | composizione | taglia | vestibilità | link | immagine` più una riga `ESITO` con i contatori. I colori sono elencati, non filtrati. Con `--contatori` scrive `<cartella>/doppelganger.txt` (formato di `cerca-abbigliamento/scripts/contatori.py`). Se stampa `ERRORE`, passa a `search`/`product` o al Metodo B.
 - `search` → pid, nome, prezzo, url. Il testo cerca nel nome: non filtra per colore.
 - `product` accetta pid o URL. Restituisce composizione, vestibilità, tipo, stagione, dettagli, cura, prezzo, rating e disponibilità per colore × taglia (`disponibile` / `esaurito`).
 - Senza `--color` controlla tutti i colori (fino a ~40 richieste, ci mette alcuni secondi).

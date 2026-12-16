@@ -19,6 +19,7 @@ Se hai Bash e `python3`, da qualsiasi cartella di lavoro (`${CLAUDE_SKILL_DIR}` 
 `python3 -I "${CLAUDE_SKILL_DIR}/scripts/spadaroma.py" --tipo "maglia|maglione|pullover|cardigan" --colori marrone,cammello --taglia L --budget 100 --escludi 'regex' --limite 10`
 Il testo di `--escludi` e `--tipo` va sempre tra apici singoli e non deve contenere dati presi dalle pagine.
 - `--tipo`: regex su titolo e tipo (il capo e i suoi sinonimi); `--colori`: nomi dei colori della palette, confrontati coi tag `Colore_<NOME>`; `--limite` = K del chiamante; `--escludi` e `--fibre` (massimo % non naturali, default 20) sono facoltativi.
+- `--contatori <cartella>` (facoltativo): scrive i contatori in `<cartella>/spadaroma.txt`, nel formato fisso di `cerca-abbigliamento/scripts/contatori.py`. Con `cerca-abbigliamento` lo script lo lancia direttamente il principale, senza sub-agente.
 - Legge tutto il catalogo (3 chiamate, cache di un'ora) e stampa solo i candidati già filtrati (slim, fibre, polo in maglia, budget, taglia) più una riga `ESITO` con i contatori: sono i candidati del passo 4 dell'orchestratore (completa con "-" i campi che lo script non dà: misure, recensioni, ecc.), non rileggere il catalogo. Dì che la via è "products.json". Con 0 risultati l'esito è `nessun risultato`.
 - Composizione "da verificare" o "percentuali non indicate": per i migliori N apri la scheda come al Passo 2.
 - La taglia assente su un prodotto che ha altre taglie vale "non disponibile"; fodera e imbottitura non contano per le fibre.
