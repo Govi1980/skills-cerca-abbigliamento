@@ -25,7 +25,7 @@ Applica la catena di lettura sull'URL di ricerca (con Firecrawl: `firecrawl_scra
 
 Dai `links` tieni solo quelli con `/p/` e finale `-<codice 9 cifre>.html`.
 Il codice prodotto (es. `002907049`) è l'ultimo blocco numerico dell'URL.
-Tieni i primi 5 risultati. Per un elenco con prezzi, rifai la chiamata con `formats: ["markdown"]` e `onlyMainContent: true` solo se serve.
+Tieni i risultati pertinenti. Per un elenco con prezzi, rifai la chiamata con `formats: ["markdown"]` e `onlyMainContent: true` solo se serve.
 
 Filtri utili: aggiungi alla query genere/colore ("donna", "uomo", "bambino", "blu"). Se l'utente ha un budget, scarta ciò che lo supera.
 
@@ -55,7 +55,7 @@ Per ogni URL scelto applica la catena di lettura (prompt: "prezzo, composizione 
 }
 ```
 
-Firecrawl costa ~5 crediti a scheda: massimo 3 schede per richiesta, a meno che l'utente ne chieda di più.
+Firecrawl costa ~5 crediti a scheda: solo come riserva, sui migliori N del chiamante.
 
 ## Se Firecrawl non accetta `json`
 Alcuni connettori Firecrawl non hanno il formato `json` né `jsonOptions`. In quel caso non usare Firecrawl per le taglie: il testo della pagina le elenca senza dire quali sono esaurite. Se c'è un browser, apri la scheda e leggi quali taglie sono selezionabili; altrimenti scrivi "taglie non verificate" e dai il link. Non considerare disponibile una taglia solo perché è elencata.

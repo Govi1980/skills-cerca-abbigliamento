@@ -4,7 +4,7 @@ Uso:
   doppelganger.py search "camicia bianca" [--limit 12]
   doppelganger.py product DGCC1002FR [--color "DK SKY"]   (accetta anche l'URL)
   doppelganger.py cerca --query "camicia bianca" [--query "camicia lino"] --taglia L --budget 100 \
-        [--escludi REGEX] [--fibre 20] [--limite 10] [--contatori CARTELLA]
+        [--escludi REGEX] [--fibre 20] [--limite 20] [--contatori CARTELLA]
 Output: JSON su stdout, tranne `cerca`: righe `titolo | prezzo | colori | composizione | taglia | vestibilita | link | immagine`
 piu' una riga ESITO con i contatori (il principale lo lancia senza sub-agente). I colori in taglia sono elencati,
 non filtrati: il confronto con la palette lo fa il chiamante. Con --contatori scrive CARTELLA/doppelganger.txt
@@ -137,7 +137,7 @@ def cerca(a):
             trovati.setdefault(r["pid"], r)
     ok, letti = [], 0
     for r in trovati.values():
-        if len(ok) >= a.limite or letti >= a.max_schede:
+        if len(ok) >= a.limite or (a.max_schede and letti >= a.max_schede):
             break
         nome = r.get("nome") or ""
         if not r.get("disponibile"):
@@ -194,7 +194,7 @@ def cerca(a):
     for _, riga in ok:
         print(riga)
     stato = "ok" if ok else "nessun risultato"
-    stop = "K" if len(ok) >= a.limite else ("schede" if letti >= a.max_schede else "finiti")
+    stop = "K" if len(ok) >= a.limite else ("schede" if a.max_schede and letti >= a.max_schede else "finiti")
     print(f"ESITO: {stato}, {len(ok)} risultati, via Salesforce JSON, {chiamate} chiamate, 0 crediti | contatori: letti {letti}, "
           f"idonei {len(ok)}, scarti slim {sc['slim']} fibre {sc['fibre']} polo {sc['polo']} taglia {sc['taglia']} budget {sc['budget']} "
           f"colore {sc['colore']} altro {sc['altro']}, pagine {len(a.query)}, stop {stop}")
@@ -215,7 +215,7 @@ if __name__ == "__main__":
     c = sub.add_parser("cerca"); c.add_argument("--query", action="append", required=True)
     c.add_argument("--taglia", default=""); c.add_argument("--budget", type=float, default=1e9)
     c.add_argument("--escludi", default=""); c.add_argument("--fibre", type=int, default=20)
-    c.add_argument("--limite", type=int, default=10); c.add_argument("--max-schede", type=int, default=12)
+    c.add_argument("--limite", type=int, default=20); c.add_argument("--max-schede", type=int, default=0, help="0 = nessun tetto")
     c.add_argument("--contatori", default="")
     s = sub.add_parser("search"); s.add_argument("q"); s.add_argument("--limit", type=int, default=12)
     p = sub.add_parser("product"); p.add_argument("ref"); p.add_argument("--color")

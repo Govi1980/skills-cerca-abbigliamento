@@ -73,11 +73,10 @@ Un sub-agente parte con un costo fisso di contesto (istruzioni e definizioni di 
 Se uno strumento necessario manca al sub-agente, vale la catena della skill del negozio (livello successivo): la qualità non cambia.
 
 ### Tetti (valori unici: per tarare, cambia solo qui)
-- **N = 8**: i migliori N di ogni negozio ricevono la verifica approfondita.
-- **K = 10**: soglia di qualità per negozio. Il negozio smette di leggere quando ha K candidati **idonei**, contati su tutte le sue ricerche. Idoneo = tipo di capo giusto, esclusioni rispettate (sempre attive e passate), almeno un colore della palette, budget rispettato, taglia disponibile o non verificata (non idoneo solo se verificata non disponibile); composizione assente = idoneo, `da verificare`. Non serve un voto: il voto resta al chiamante e ordina i risultati.
-- Catalogo: tetto di sicurezza di 6 pagine per ricerca, solo per limitare crediti e tempo. Si legge una nuova pagina solo se K non è raggiunto e l'ultima ha dato un candidato idoneo nuovo.
-- Firecrawl: max 3 prodotti per negozio.
-- Vinted: max 12 annunci aperti per ricerca, uno alla volta; ti fermi prima se hai K idonei. Senza browser vale lo stesso tetto per gli annunci letti con WebFetch o Jina.
+- **N = 10** (metà di K): i migliori N di ogni negozio ricevono la verifica approfondita.
+- **K = 20**: soglia di qualità per negozio. Il negozio smette di leggere quando ha K candidati **idonei**, contati su tutte le sue ricerche. Idoneo = tipo di capo giusto, esclusioni rispettate (sempre attive e passate), almeno un colore della palette, budget rispettato, taglia disponibile o non verificata (non idoneo solo se verificata non disponibile); composizione assente = idoneo, `da verificare`. Per fermare il negozio non serve un voto: il voto lo dà il principale al passo 5.
+- Catalogo: si legge una nuova pagina finché K non è raggiunto; stop a K idonei oppure dopo 6 pagine di fila senza nuovi idonei.
+- Nessun altro tetto per negozio: né sui prodotti letti con Firecrawl, né sugli annunci Vinted, né sui candidati restituiti. Il limite è il voto (passo 5).
 - Taglie: 1 tentativo per prodotto, poi "non verificata".
 - Errori: un tentativo per ogni livello di lettura della skill del negozio, poi `errore` col motivo.
 
@@ -97,7 +96,7 @@ Un livello di lettura che fallisce (403, 503, pagina vuota, strumento assente, b
 
 **Letture corte.** Solo i campi del passo 4, non pagine intere; testo, non screenshot.
 
-**Verifica approfondita sui migliori N.** Ogni sub-agente restituisce tutti i candidati pertinenti (livello 1) e approfondisce solo i suoi migliori N, ordinati per: (1) rispetta tutte le esclusioni; (2) colore più in alto in `colori`; (3) meno fibre non naturali; (4) taglia già visibile come disponibile; (5) prezzo più basso. Per loro: riporta la taglia principale (la seconda solo se la prima non c'è) solo se la fonte la mostra senza costi aggiuntivi (vedi "Fonti"), e raccogli il livello 2. Gli altri: taglia "non verificata", niente livello 2. Ogni candidato pertinente resta nei risultati, anche fuori dai primi N; il voto lo dà il chiamante.
+**Verifica approfondita sui migliori N.** Ogni sub-agente restituisce tutti i candidati pertinenti (livello 1) e approfondisce solo i suoi migliori N, ordinati per: (1) rispetta tutte le esclusioni; (2) colore più in alto in `colori`; (3) meno fibre non naturali; (4) taglia già visibile come disponibile; (5) prezzo più basso. Per loro: riporta la taglia principale (la seconda solo se la prima non c'è) solo se la fonte la mostra senza costi aggiuntivi (vedi "Fonti"), e raccogli il livello 2. Gli altri: taglia "non verificata", niente livello 2. Ogni candidato pertinente resta nei risultati, anche fuori dai primi N; il voto lo dà il principale al passo 5.
 
 **Taglia ambigua** (es. "M/L") o **composizione assente** dal catalogo: apri la scheda, entro i Tetti.
 
@@ -105,12 +104,12 @@ Un livello di lettura che fallisce (403, 503, pagina vuota, strumento assente, b
 
 ### Per negozio
 - **Taglia.** Su Vinted è un filtro nella ricerca (principale e alternativa insieme): gli annunci sono già nella taglia, non si controlla annuncio per annuncio. Negli altri negozi la disponibilità si riporta solo dove costa poco o niente (vedi "Fonti"): altrimenti "non verificata".
-- **Dan John.** Solo Firecrawl con `location: {country: "IT"}` (senza, il sito reindirizza al negozio USA); l'accesso diretto è bloccato da un controllo anti-robot. Se compare il controllo anti-robot, `errore`: non provare vie alternative. La lettura delle schede (`.js`) conta nel tetto Firecrawl: oltre il tetto composizione `da verificare` e taglia "non verificata".
-- **Vinted.** Parte dopo gli altri; pausa tra un annuncio e l'altro; gli annunci oltre il tetto si leggono dal catalogo.
+- **Dan John.** Solo Firecrawl con `location: {country: "IT"}` (senza, il sito reindirizza al negozio USA); l'accesso diretto è bloccato da un controllo anti-robot. Se compare il controllo anti-robot, `errore`: non provare vie alternative. La lettura delle schede (`.js`) si fa solo per i migliori N; per gli altri composizione `da verificare` e taglia "non verificata".
+- **Vinted.** Parte dopo gli altri; pausa tra un annuncio e l'altro; gli annunci si aprono solo per i migliori N; gli altri si leggono dal catalogo.
 - **Amazon.** Firecrawl solo per verificare Prime sui migliori N; alla prima verifica fallita, fail-fast.
 - **OVS, Zalando e Decathlon.** Taglie non verificate con Firecrawl: scrivi "non verificata".
 - **Foto.** Il sub-agente riporta l'URL in `immagine`; la foto la scarica il chiamante.
-  - **Zara** (obbligatorio, precede "gratuito prima"): per ciascuno dei migliori N uno scrape Firecrawl in formato `summary` (il formato `images` costa circa 10 volte di più) e `og:image` dai metadati; riusa uno scrape già fatto per lo stesso prodotto. Fuori dal tetto Firecrawl. **Il passo è concluso solo quando ogni migliore N di Zara ha `immagine` oppure un motivo nell'esito** ("foto Zara: non ottenute (motivo)", `immagine` "-").
+  - **Zara** (obbligatorio, precede "gratuito prima"): per ciascuno dei migliori N uno scrape Firecrawl in formato `summary` (il formato `images` costa circa 10 volte di più) e `og:image` dai metadati; riusa uno scrape già fatto per lo stesso prodotto. **Il passo è concluso solo quando ogni migliore N di Zara ha `immagine` oppure un motivo nell'esito** ("foto Zara: non ottenute (motivo)", `immagine` "-").
   - **Vinted:** per i migliori N, dall'annuncio già aperto, leggi `og:image` con una riga di JavaScript. Senza browser, prendi l'URL della foto se è già nel testo letto (catalogo o annuncio); altrimenti "-".
   - **Spada Roma, Zalando, Dan John:** l'URL, se già visibile nei dati letti.
   - **OVS, Doppelganger, Decathlon, Amazon e ogni altro caso:** "-".
@@ -146,20 +145,22 @@ Raggruppa per negozio, senza ripeterlo su ogni riga. Riporta solo valori letti; 
 
 **Link:** URL esatto del prodotto, senza accorciare né aggiungere parametri. Risultati senza link o senza prezzo restano fuori.
 
-Max 5 candidati per negozio in `tabella`; nessun limite in `grezzo`.
+Nessun limite al numero di candidati per negozio, né in `tabella` né in `grezzo`.
 
 ### Output su file (solo con `output: grezzo` e `cartella`)
 Leggi `${CLAUDE_SKILL_DIR}/references/output-file.md` solo se `output` è `grezzo` e `cartella` è presente, e copia il suo testo nel prompt di ogni sub-agente. Senza `cartella` non leggerlo.
 
 ## 5. Output `tabella` (default)
-Unisci e filtra: scarta ciò che viola tipo di capo, colori, budget o esclusioni; scarta per taglia solo se verificata non disponibile; rimuovi doppioni; ordina per pertinenza, poi prezzo. Mostra:
-1. Tabella dei migliori 5-8 prodotti. Colonne: foto `![titolo](URL)` (vuota se manca), negozio, titolo, prezzo, composizione, link.
+Unisci e filtra: scarta ciò che viola tipo di capo, colori, budget o esclusioni; scarta per taglia solo se verificata non disponibile; rimuovi doppioni.
+**Voto.** Dai a ogni candidato rimasto un voto da 0 a 10 (intero o mezzo punto): quanto risponde ai criteri, nell'ordine di importanza colore (più in alto in `colori`, meglio è), specifiche e vestibilità, composizione (meno fibre non naturali, meglio è), taglia (disponibile > non verificata), prezzo rispetto al budget. 7 = buona corrispondenza. Soglia minima: 7.
+Ordina per voto, poi prezzo. Mostra:
+1. Tabella di tutti i prodotti con voto >= 7, senza tetto di numero (né totale né per negozio). Se nessuno arriva a 7, mostra i migliori (al massimo 5) con l'avviso esplicito "Nessun capo raggiunge il voto 7: ecco i migliori disponibili". Colonne: voto, foto `![titolo](URL)` (vuota se manca), negozio, titolo, prezzo, composizione, link.
 2. Una riga "Miglior scelta: …" con il motivo.
 3. Esito per negozio.
 4. Criteri usati (taglia, genere, budget, esclusioni, specifiche, negozi, modalità colori).
 
 ## 6. Output `grezzo`
-Niente tabella, niente "Miglior scelta", niente taglio a 5-8. Ogni negozio restituisce tutti i candidati pertinenti, finché restano pertinenti. Raggruppa per negozio, senza riordinare né scartare oltre le esclusioni; rimuovi solo i doppioni identici. Livello 1 per tutti, livello 2 per i migliori N di ogni negozio. Le valutazioni le fa il chiamante. In fondo: esito per negozio e criteri usati. Con `cartella` non restituire righe in chat: solo esito per negozio, righe scritte, percorsi dei file e criteri usati.
+Niente tabella, niente "Miglior scelta", niente voto né soglia di 7. Ogni negozio restituisce tutti i candidati pertinenti, finché restano pertinenti. Raggruppa per negozio, senza riordinare né scartare oltre le esclusioni; rimuovi solo i doppioni identici. Livello 1 per tutti, livello 2 per i migliori N di ogni negozio. Le valutazioni le fa il chiamante. In fondo: esito per negozio e criteri usati. Con `cartella` non restituire righe in chat: solo esito per negozio, righe scritte, percorsi dei file e criteri usati.
 
 ## 7. Esito per negozio
 Una riga per negozio scelto:

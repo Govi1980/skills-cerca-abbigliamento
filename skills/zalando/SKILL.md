@@ -22,7 +22,7 @@ Cosa cercare, genere (`/uomo/` o `/donna/`, default uomo), taglia, budget. Paese
 URL: `https://www.zalando.it/catalogo/?q=<query+con+più>` (reindirizza a `/uomo/?q=...` o `/donna/?q=...`).
 Prompt: "Elenca i primi 8 prodotti con brand, nome, prezzo (e prezzo pieno/sconto), link". Il primo risultato può non essere pertinente (es. felpa cercando giacca): filtra. Link prodotto: `https://www.zalando.it/<nome>-<codice>.html`.
 
-## Passo 2 — Scheda (primi 5 pertinenti, mai più di 8)
+## Passo 2 — Scheda (i migliori N pertinenti; N = 10 se non lo passa il chiamante)
 Con la catena sopra, prompt: "Prezzo, prezzo pieno/sconto, colore, composizione, e tutte le caratteristiche (Scollo, Colletto, Chiusura, Tasche, Fantasia, Vestibilità, Linea, Lunghezza, Avvertenze di lavaggio, Codice articolo). Riporta il testo esatto."
 - Testato: la composizione e le caratteristiche si leggono bene dai livelli gratuiti.
 - La pagina può dire "veste piccolo, meglio una taglia in più": riportalo.
