@@ -16,8 +16,8 @@ I file in `references/` si leggono solo quando un passo lo chiede. `${CLAUDE_SKI
 - `taglia`, per capi, scarpe e cappelli: una, o due in ordine di preferenza. Per gli altri articoli è facoltativa.
 - `budget`: massimo in euro.
 
-**Predefiniti:** `genere` uomo; `output` `tabella` (o `grezzo`); `negozi` vedi passo 2.
-**Facoltativo:** `esclusioni` (es. "evita grigio freddo, navy, nero"), applicate insieme alle sempre attive; `cartella` (percorso di una cartella del workspace: attiva l'"Output su file" del passo 4, solo con `output: grezzo`).
+**Predefiniti:** `genere` uomo; `output` `tabella` (o `grezzo`). `negozi` e `colori` non hanno predefiniti: vedi passo 2.
+**Facoltativo:** `esclusioni` (es. "evita grigio freddo, navy, nero"), applicate insieme alle sempre attive; `specifiche`: richieste particolari sul capo in testo libero (es. scollo, vestibilità, materiali, lunghezza, dettagli, marca, esclusioni extra), che valgono come criteri aggiuntivi di idoneità per tutti i negozi (le esclusioni ricevute dentro `specifiche` si trattano come `esclusioni`); `cartella` (percorso di una cartella del workspace: attiva l'"Output su file" del passo 4, solo con `output: grezzo`).
 
 **Sempre attive per capi, scarpe e cappelli** (non si tolgono). Per gli altri articoli valgono solo le esclusioni passate:
 1. Slim fit.
@@ -27,7 +27,9 @@ I file in `references/` si leggono solo quando un passo lo chiede. `${CLAUDE_SKI
 
 Composizione assente: tieni il capo e marca `da verificare`.
 
-## 2. Negozi e colori
+## 2. Negozi, colori e specifiche
+**Regola fissa:** negozi, colori e specifiche si chiedono sempre all'utente prima di cercare, anche se la richiesta è breve o sembra chiara. Non scegliere mai un default da solo ("tutti i negozi", "un colore per famiglia", "nessuna specifica"). Si salta una domanda solo se l'utente ha già indicato quel dato nel messaggio o nei parametri: `negozi` passato, colori indicati, specifiche indicate (o esplicitamente "nessuna specifica").
+
 `negozi` = elenco o `tutti`. Se passato, usalo senza chiedere.
 
 Altrimenti mostra tre domande a scelta multipla (max 4 voci ciascuna) nello stesso giro, titolo "In quali negozi cerco? (1 di 3)", "(2 di 3)" e "(3 di 3)", con il testo "Seleziona i negozi. Nessuna selezione in tutte = tutti.":
@@ -35,15 +37,17 @@ Altrimenti mostra tre domande a scelta multipla (max 4 voci ciascuna) nello stes
 - 2: Spada Roma (consigliato; solo uomo, elegante); Dan John (solo uomo; solo Firecrawl); Doppelganger (solo uomo).
 - 3: Vinted (consigliato; usato, solo Ottimo o meglio, lento; funziona anche senza browser); Decathlon (sport/outdoor); Amazon (solo Prime, molti crediti).
 
-Senza menu: elenco numerato, accetta "1, 3 e 5" o "tutti". Nessuna selezione o "tutti" = tutti i negozi del passo 3, esclusi quelli non pertinenti al genere (Doppelganger, Spada Roma e Dan John se donna). Il browser non collegato non esclude nessun negozio: Vinted e Amazon passano alla lettura di pagine web (WebFetch, Jina), come da loro skill. Un negozio non scelto non si lancia.
+Senza menu: elenco numerato, accetta "1, 3 e 5" o "tutti". Nessuna selezione o "tutti", scelto dall'utente = tutti i negozi del passo 3, esclusi quelli non pertinenti al genere (Doppelganger, Spada Roma e Dan John se donna). Il browser non collegato non esclude nessun negozio: Vinted e Amazon passano alla lettura di pagine web (WebFetch, Jina), come da loro skill. Un negozio non scelto non si lancia.
 
 **Colori.** Chiedi sempre "Come cerco i colori?" (una scelta), anche se i colori sono già passati. Nello stesso giro delle domande sui negozi, se presenti:
 1. `Tutti i colori della palette`: una ricerca per colore. Dà più prodotti ma costa di più: prima di partire scrivi "N colori × M negozi = X ricerche"; se X supera 40, chiedi conferma.
-2. `Un colore per famiglia` (predefinito, consigliato): una ricerca per famiglia col nome più comune, filtrando sul catalogo gli altri nomi della famiglia.
+2. `Un colore per famiglia` (consigliato): una ricerca per famiglia col nome più comune, filtrando sul catalogo gli altri nomi della famiglia.
 3. `Tutti i colori di alcune famiglie`: poi un secondo menu "Quali famiglie?"; per le famiglie scelte, una ricerca per colore.
 4. `Solo alcuni colori`: poi un secondo menu "Quali colori?", una domanda per famiglia; solo i colori scelti.
 
 Con le opzioni 3 o 4, prima del secondo menu leggi `${CLAUDE_SKILL_DIR}/references/menu-colori.md`. Con le opzioni 1 e 2 non leggerlo.
+
+**Specifiche.** Chiedi sempre "Ci sono specifiche particolari per la ricerca del capo? (es. scollo, vestibilità, materiali, lunghezza, dettagli, esclusioni)", a risposta libera, nello stesso giro dei menu su negozi e colori (se lo strumento di domande accetta al massimo 4 domande per volta, come messaggio di testo subito dopo i menu). Risposta vuota o "nessuna" = nessuna specifica. Le specifiche si passano ai sub-agenti nel prompt e si riportano nei "Criteri usati".
 
 ## 3. Ricerche in parallelo
 **Principale.** Delega ogni lettura ai sub-agenti e giudica le righe che riceve (eccezione: "Senza sub-agenti").
@@ -85,7 +89,7 @@ Un livello di lettura che fallisce (403, 503, pagina vuota, strumento assente, b
 **429: lettore o negozio?** Un 429 del *lettore* (limite di Jina, Parallel, WebFetch o Firecrawl: l'errore cita lo strumento o il suo piano, o lo stesso strumento funziona su un altro sito) non ferma il negozio: passa al lettore successivo della skill (un solo tentativo per livello) e annota `<strumento>:429` in `ripieghi`. Il 429 è *del negozio* se arriva da una chiamata diretta al sito (connettore, script, browser, catalogo) o se due lettori diversi lo danno sulla stessa pagina: allora il negozio si ferma e scrivi `errore: 429`. Sul 429 di Vinted smetti di aprire annunci, leggi i restanti dal catalogo e scrivi `429`. Dubbio: tratta come 429 del lettore e prova il livello successivo.
 
 ### Per tutti i negozi
-**Prompt minimo per sub-agente:** nome della skill, criteri (tipo, colori, taglia/e nel formato del negozio, budget, genere), esclusioni (sempre attive + passate), formato del passo 4, regole di questo passo, e di chiudere scrivendo i contatori su file come sotto. Se `cartella` è presente, aggiungi il nome del suo file (`<cartella>/<negozio>.jsonl`) e il testo di `references/output-file.md` (vedi "Output su file" al passo 4). Il giudizio (voti, profili colore, misure del corpo) resta al principale.
+**Prompt minimo per sub-agente:** nome della skill, criteri (tipo, colori, taglia/e nel formato del negozio, budget, genere, specifiche), esclusioni (sempre attive + passate), formato del passo 4, regole di questo passo, e di chiudere scrivendo i contatori su file come sotto. Se `cartella` è presente, aggiungi il nome del suo file (`<cartella>/<negozio>.jsonl`) e il testo di `references/output-file.md` (vedi "Output su file" al passo 4). Il giudizio (voti, profili colore, misure del corpo) resta al principale.
 
 **Varianti colore.** Se un prodotto ha più colori e alcuni sono in palette, valuta ogni variante, anche se la scheda mostra per primo un altro colore. Ogni variante idonea è un candidato separato, con il suo link se diverso.
 
@@ -152,7 +156,7 @@ Unisci e filtra: scarta ciò che viola tipo di capo, colori, budget o esclusioni
 1. Tabella dei migliori 5-8 prodotti. Colonne: foto `![titolo](URL)` (vuota se manca), negozio, titolo, prezzo, composizione, link.
 2. Una riga "Miglior scelta: …" con il motivo.
 3. Esito per negozio.
-4. Criteri usati (taglia, genere, budget, esclusioni, negozi, modalità colori).
+4. Criteri usati (taglia, genere, budget, esclusioni, specifiche, negozi, modalità colori).
 
 ## 6. Output `grezzo`
 Niente tabella, niente "Miglior scelta", niente taglio a 5-8. Ogni negozio restituisce tutti i candidati pertinenti, finché restano pertinenti. Raggruppa per negozio, senza riordinare né scartare oltre le esclusioni; rimuovi solo i doppioni identici. Livello 1 per tutti, livello 2 per i migliori N di ogni negozio. Le valutazioni le fa il chiamante. In fondo: esito per negozio e criteri usati. Con `cartella` non restituire righe in chat: solo esito per negozio, righe scritte, percorsi dei file e criteri usati.
