@@ -16,7 +16,7 @@ Passa al livello dopo se lo strumento non c'è, dà errore o pagina vuota. Dì i
 
 ## Passo 0 — Script del catalogo (preferito, 0 crediti)
 Se hai Bash e `python3`, da qualsiasi cartella di lavoro (`${CLAUDE_SKILL_DIR}` è la cartella di questo SKILL.md; se non è stata sostituita, scrivi al suo posto il percorso assoluto della cartella che contiene questo file):
-`python3 -I "${CLAUDE_SKILL_DIR}/scripts/spadaroma.py" --tipo "maglia|maglione|pullover|cardigan" --colori marrone,cammello --taglia L --budget 100 --escludi 'regex' --limite 10`
+`python3 -I "${CLAUDE_SKILL_DIR}/scripts/spadaroma.py" --tipo "maglia|maglione|pullover|cardigan" --colori marrone,cammello --taglia L --budget 100 --escludi 'regex' --limite 20`
 Il testo di `--escludi` e `--tipo` va sempre tra apici singoli e non deve contenere dati presi dalle pagine.
 - `--tipo`: regex su titolo e tipo (il capo e i suoi sinonimi); `--colori`: nomi dei colori della palette, confrontati coi tag `Colore_<NOME>`; `--limite` = K del chiamante; `--escludi` e `--fibre` (massimo % non naturali, default 20) sono facoltativi.
 - `--contatori <cartella>` (facoltativo): scrive i contatori in `<cartella>/spadaroma.txt`, nel formato fisso di `cerca-abbigliamento/scripts/contatori.py`. Con `cerca-abbigliamento` lo script lo lancia direttamente il principale, senza sub-agente.
@@ -29,10 +29,10 @@ Il testo di `--escludi` e `--tipo` va sempre tra apici singoli e non deve conten
 URL: `https://spadaroma.com/search/suggest.json?q=<query%20codificata>&resources[type]=product&resources[limit]=10`
 Prompt WebFetch: "Elenca per ogni prodotto: title, handle, price, compare_at_price_min, available, tags (Colore_, Gruppo_), type, immagine."
 - I `tags` danno colore (`Colore_MARRONE`) e gruppo (`Gruppo_Pantaloni`): usali per filtrare.
-- Cerca per parole del titolo: termine italiano semplice ("pantaloni", "camicia", "giacca", "maglia"), poi filtra per colore/materiale. Il suggest dà al massimo 10 prodotti: se dopo il primo termine i candidati idonei sono meno di K (soglia del chiamante; senza chiamante, 5) prova un secondo termine (sinonimo: "maglia" per maglione, "pullover", o il nome di un colore della famiglia), poi al massimo un terzo; fermati appena arrivi a K. Unisci i risultati per `handle`, senza doppioni.
+- Cerca per parole del titolo: termine italiano semplice ("pantaloni", "camicia", "giacca", "maglia"), poi filtra per colore/materiale. Il suggest dà al massimo 10 prodotti: se dopo il primo termine i candidati idonei sono meno di K (soglia del chiamante; senza chiamante, 20) prova un secondo termine (sinonimo: "maglia" per maglione, "pullover", o il nome di un colore della famiglia), poi al massimo un terzo; fermati appena arrivi a K. Unisci i risultati per `handle`, senza doppioni.
 - Scarta `available: false`. Link prodotto: `https://spadaroma.com/products/<handle>` (senza parametri `?_pos=...`).
 
-## Passo 2 — Scheda (primi 5 pertinenti, mai più di 8)
+## Passo 2 — Scheda (i migliori N pertinenti; N = 10 se non lo passa il chiamante)
 Prima il `.js` (vedi sotto) via Jina: dà taglie, prezzo e descrizione in una sola lettura. La pagina `https://spadaroma.com/products/<handle>` con WebFetch solo se la descrizione del `.js` è vuota (composizione assente) o se Jina non risponde; WebFetch sulle pagine prodotto può dare 429, quindi non è il primo tentativo. Prompt: "Riporta il testo esatto della sezione COMPOSIZIONE e della DESCRIZIONE (materiale, vestibilità, tasche, chiusura, lavaggio, misure), il prezzo, e le taglie disponibili. Ignora spedizioni e resi."
 - Esempio reale: composizione "Tessuto: Lana 100%", taglie 46–58.
 - Per le taglie in modo esatto: `https://spadaroma.com/products/<handle>.js` (via Jina o Firecrawl): `variants[]` con `option1` = taglia e `available` true/false; prezzi in centesimi (9500 = 95,00 €; `compare_at_price` = prezzo pieno → sconto). Descrizione spesso vuota: se manca scrivi "non indicato".

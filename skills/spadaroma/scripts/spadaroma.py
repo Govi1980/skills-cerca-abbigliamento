@@ -2,7 +2,7 @@
 """Spada Roma: legge l'intero catalogo pubblico (Shopify products.json, ~3 chiamate),
 filtra in codice e stampa solo i candidati. Sola lettura, solo libreria standard.
 Uso: spadaroma.py --tipo "maglia|maglione|pullover" --colori marrone,cammello \
-        --taglia L --budget 100 [--escludi REGEX] [--limite 10] [--fibre 20] [--contatori CARTELLA]
+        --taglia L --budget 100 [--escludi REGEX] [--limite 20] [--fibre 20] [--contatori CARTELLA]
 --contatori: scrive CARTELLA/spadaroma.txt nel formato fisso di cerca-abbigliamento/scripts/contatori.py,
 cosi' il principale puo' lanciare lo script senza sub-agente e sommare i contatori con lo stesso script.
 Exit 2 = errore (rete, regex non valida, filtro troppo lento): usare la catena di lettura della skill.
@@ -125,7 +125,7 @@ def main():
     ap.add_argument("--budget", type=float, default=1e9)
     ap.add_argument("--escludi", default="", help="regex extra su titolo, tipo, tag e descrizione")
     ap.add_argument("--fibre", type=int, default=20, help="massimo %% di fibre non naturali")
-    ap.add_argument("--limite", type=int, default=10, help="massimo candidati stampati (K)")
+    ap.add_argument("--limite", type=int, default=20, help="massimo candidati stampati (K)")
     ap.add_argument("--contatori", default="", help="cartella dove scrivere spadaroma.txt (contatori in formato fisso)")
     a = ap.parse_args()
     try:

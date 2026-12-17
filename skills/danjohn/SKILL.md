@@ -27,7 +27,7 @@ Per ciascun prodotto da verificare: scrape di `https://danjohn.com/it-it/product
 - `tags`: includono i colori (es. "Tortora", "taupe") e le taglie.
 - `featured_image` e `images`: URL che iniziano con `//cdn.shopify.com/...`: aggiungi `https:`.
 La pagina HTML del prodotto elenca le taglie senza dire quali sono esaurite: usa `.js` per lo stock.
-Rispetta il tetto Firecrawl del chiamante: oltre il tetto, composizione `da verificare` e taglia "non verificata".
+Firecrawl solo per i migliori N del chiamante; per gli altri composizione `da verificare` e taglia "non verificata".
 
 ## Quando è chiamata da `cerca-abbigliamento`
 Raggruppa sotto "Dan John". Livello 1, una riga per candidato:

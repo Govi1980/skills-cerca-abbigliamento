@@ -50,7 +50,7 @@ Obiettivo: pochi token. Il sub-agente non rilegge pagine già lette.
 - **Catalogo una sola volta per ricerca**: leggi la pagina di ricerca e ricava per ogni annuncio solo i campi che servono: `titolo | prezzo | taglia | stato | link`. Con WebFetch o Jina chiedi esplicitamente solo quei campi ("elenca per ogni annuncio: titolo, brand, prezzo, taglia, condizioni, link relativo; nient'altro"). Con il browser estrai gli stessi campi con una riga di JavaScript sugli elementi della pagina (non screenshot, non il testo intero); se non riesce al primo tentativo, `get_page_text` una volta e non ripetere.
 - **Filtra sui dati estratti**, senza riaprire il catalogo: stato ammesso, budget, taglia, esclusioni sul titolo.
 - **Annuncio aperto solo se serve**: solo per i migliori N, e solo per i campi mancanti (composizione, `og:image`, misure). Estrai quei campi e basta; non rileggere la pagina intera né la stessa pagina due volte.
-- Dentro i tetti di `cerca-abbigliamento` (12 annunci per ricerca, K idonei).
+- Ti fermi a K idonei, come da `cerca-abbigliamento`; nessun altro tetto sugli annunci.
 
 ## Regole di sicurezza
 

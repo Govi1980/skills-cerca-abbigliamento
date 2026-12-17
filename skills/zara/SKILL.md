@@ -21,7 +21,7 @@ Cosa cercare; genere: `MAN` (uomo, default), `WOMAN`, `KID`; taglia; budget. Pae
 Con il connettore: `zara_search(query, section="MAN"|"WOMAN", limit=10)`. Restituisce id, nome, prezzo, colori, disponibilità generale, url. IMPORTANTE: il valore di default di `section` è WOMAN: passalo sempre.
 Con gli altri livelli: `https://www.zara.com/it/it/search?searchTerm=<query%20codificata>&section=MAN`. Il filtro `section` non è affidabile: in fondo compaiono articoli bambino, costumi e pigiami. Scarta i link il cui nome non corrisponde alla query e tieni solo i primi risultati. Link prodotto: finiscono con `-p<numero>.html`.
 
-## Passo 2 — Scheda (primi 5 pertinenti, mai più di 8)
+## Passo 2 — Scheda (i migliori N pertinenti; N = 10 se non lo passa il chiamante)
 Con il connettore: `zara_product(id)` (l'id numerico da `zara_search`). Restituisce colori, descrizione, taglie con `availability` per taglia e colore, composizione ("COMPOSIZIONE ... ESTERNO 100% cotone"), cura, origine. Ignora le righe di spedizione/reso e i segnaposto non tradotti (es. `materials.regenerative_cotton.title`).
 Con Parallel/Jina/Firecrawl: prompt "Prezzo, colore, descrizione, composizione (materiali e percentuali), istruzioni di cura. Riporta il testo esatto." Le taglie arrivano solo da connettore o Firecrawl (`json` con `sizes:[{size,status}]`, ≈9 crediti a scheda).
 La vestibilità può comparire solo nel nome ("straight fit", "relaxed fit", "slim fit"): usala da lì. Misure del capo e recensioni: Zara non le mostra.
