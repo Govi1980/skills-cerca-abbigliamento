@@ -165,10 +165,12 @@ def main():
         var = p.get("variants", [])
         taglie = [x for x in var if str(x.get("option1")).strip().upper() not in ("", "DEFAULT TITLE", "NONE")]
         if a.taglia:
-            v = [x for x in var if str(x.get("option1")).strip().upper() == a.taglia.upper()]
+            T = list(dict.fromkeys(x.strip().upper() for x in re.split(r"[,;]", a.taglia) if x.strip()))
+            v = [x for x in var if str(x.get("option1")).strip().upper() in T]
             if (v and not any(x.get("available") for x in v)) or (not v and taglie):
                 sc["taglia"] += 1; continue
-            tg = f"{a.taglia} disponibile" if v else f"{a.taglia} non verificata"
+            tg = ", ".join(f"{t} " + ("disponibile" if any(x.get("available") for x in v if str(x.get("option1")).strip().upper() == t)
+                                      else "non disponibile") for t in T) if v else ", ".join(f"{t} non verificata" for t in T)
             usate = v or var
         else:
             if var and not any(x.get("available") for x in var):
