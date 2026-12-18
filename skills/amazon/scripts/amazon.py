@@ -17,7 +17,7 @@ QUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(QUI, "..", "..", "doppelganger", "scripts"))
 sys.path.insert(0, os.path.join(QUI, "..", "..", "zalando", "scripts"))
 from doppelganger import UA
-from zalando import Blocco, argomenti, chiudi, mancanti, motivo_scarto
+from zalando import Blocco, dispo, argomenti, chiudi, mancanti, motivo_scarto
 
 BASE = "https://www.amazon.it"
 PAUSA = 2
@@ -106,7 +106,7 @@ def scheda(page):
 
 def riga(s, url, taglia):
     stock = ", ".join(t for t, ok in s["taglie"].items() if ok)
-    disp = "da verificare" if not s["taglie"] else (f"{taglia} disponibile (in stock: {stock})" if taglia else stock or "tutte esaurite")
+    disp = "da verificare" if not s["taglie"] else (f"{dispo(s['taglie'], taglia)} (in stock: {stock})" if taglia else stock or "tutte esaurite")
     campi = (s["nome"][:120], "da verificare" if s["prezzo"] is None else f"{s['prezzo']:.2f}", s["colore"] or "-",
              s["composizione"] or "da verificare", disp, s["vestibilita"] or "non indicata", url, s["immagine"] or "-",
              s["collo"] or "non indicato", s["venditore"] or "non indicato", s["voto"] or "-", s["recensioni"] or "-")

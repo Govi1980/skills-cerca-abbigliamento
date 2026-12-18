@@ -113,6 +113,11 @@ NON_NAT = ("poliestere", "polyester", "acrilico", "acrilica", "acrylic", "poliac
            "elastane", "lycra", "viscosa", "viscose", "modal", "modale", "lyocell", "tencel", "acetato", "poliuretano")
 
 
+def lista_taglie(t):
+    """'L, XL' -> ['L', 'XL'] (maiuscole, senza doppioni): l'utente puo' chiedere piu' taglie."""
+    return list(dict.fromkeys(x.strip().upper() for x in re.split(r"[,;]", t or "") if x.strip()))
+
+
 def fibre_non_naturali(comp):
     """(percentuale non naturale o None, scarto_certo). Senza percentuali: None; solo fibre non naturali nominate: certo."""
     comp = re.sub(r"\b(fodera|lining|imbottitura)\b[^.;]*", " ", comp or "", flags=re.I)
@@ -167,7 +172,7 @@ def cerca(a):
         colori = [v["value"] for v in va.get("color", {}).get("values", [])] or [None]
         taglie = [v["value"] for v in va.get("size", {}).get("values", [])] or [None]
         if a.taglia:
-            taglie = [t for t in taglie if t and t.upper() == a.taglia.upper()]
+            taglie = [t for t in taglie if t and t.upper() in lista_taglie(a.taglia)]
             if not taglie:
                 sc["taglia"] += 1; continue
 
@@ -175,16 +180,21 @@ def cerca(a):
             c, t = job
             try:
                 p = variation(r["pid"], c, t)
-                return c, bool(p.get("available") and p.get("readyToOrder"))
+                return (c, t), bool(p.get("available") and p.get("readyToOrder"))
             except Exception:
-                return c, None
+                return (c, t), None
         with ThreadPoolExecutor(8) as ex:
             esiti = list(ex.map(check, [(c, t) for c in colori for t in taglie]))
         chiamate += len(esiti)
-        liberi = sorted({c for c, o in esiti if o and c})
+        liberi = sorted({c[0] for c, o in esiti if o and c[0]})
         if not liberi and not all(o is None for _, o in esiti):
             sc["taglia"] += 1; continue
-        tg = f"{a.taglia} disponibile" if a.taglia and liberi else ("-" if not a.taglia else f"{a.taglia} non verificata")
+        if not a.taglia:
+            tg = "-"
+        elif liberi:
+            tg = ", ".join(f"{t} " + ("disponibile" if any(o and c[1] == t for c, o in esiti) else "non disponibile") for t in taglie)
+        else:
+            tg = ", ".join(f"{t} non verificata" for t in taglie)
         prezzo = r.get("prezzo_eur")
         ok.append((float(prezzo) if prezzo is not None else 0.0,
                    " | ".join(x.replace("|", "/").replace("\n", " ").strip() for x in (

@@ -11,7 +11,7 @@ Legge una scheda al secondo. Al primo 403/429 o controllo anti-robot si ferma: n
 import argparse, json, os, re, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import NATURALI, NON_NAT, UA, fibre_non_naturali
+from doppelganger import NATURALI, NON_NAT, UA, fibre_non_naturali, lista_taglie
 
 BASE = "https://www.vinted.it"
 BUONE_CONDIZIONI = ("Nuovo con cartellino", "Nuovo senza cartellino", "Ottime")
@@ -25,11 +25,17 @@ def percentuali_fibre(testo):
     return ", ".join(dict.fromkeys(x.lower() for x in re.findall(rf"\d{{1,3}}\s*%\s*(?:di\s+)?\b(?:{FIB})\b|\b(?:{FIB})\b\s*\d{{1,3}}\s*%", testo, re.I)))
 
 
-def get(url):
+def get(url, riprova=True):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "it-IT,it;q=0.9",
                                                "RSC": "1", "Accept": "text/x-component"})
-    with urllib.request.urlopen(req, timeout=25) as r:
-        page = r.read().decode("utf-8", "replace")
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            page = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        if e.code == 429 and riprova:  # una pausa e un solo nuovo tentativo; 403 e anti-robot non si riprovano
+            time.sleep(60)
+            return get(url, False)
+        raise
     if "captcha-delivery" in page:
         raise OSError("controllo anti-robot di Vinted")
     return page
@@ -91,7 +97,7 @@ def cerca(a):
             prezzo = float(p["price"]["amount"])
             if stato not in BUONE_CONDIZIONI:
                 sc["altro"] += 1; continue
-            if a.taglia and a.taglia.upper() not in re.split(r"[\s/]+", taglia.upper()):
+            if a.taglia and not set(lista_taglie(a.taglia)) & set(re.split(r"[\s/]+", taglia.upper())):
                 sc["taglia"] += 1; continue
             if prezzo > a.budget:
                 sc["budget"] += 1; continue

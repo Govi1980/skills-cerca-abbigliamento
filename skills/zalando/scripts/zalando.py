@@ -12,7 +12,7 @@ Al primo 403/429 o CAPTCHA si ferma: nessun nuovo tentativo, nessun aggiramento.
 import argparse, html, json, os, re, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import UA, fibre_non_naturali
+from doppelganger import UA, fibre_non_naturali, lista_taglie
 
 BASE = "https://www.zalando.it"
 JINA = "https://r.jina.ai/"
@@ -27,7 +27,10 @@ def bloccata(page):
     return bool(re.search(r"<title>\s*Access Denied|captcha-delivery|Target URL returned error (403|429)", page, re.I))
 
 
-def get(url):
+PAUSA_429 = 60  # dopo un 429: una pausa e un solo nuovo tentativo; 403 e CAPTCHA non si riprovano
+
+
+def get(url, riprova=True):
     time.sleep(PAUSA)
     req = urllib.request.Request(JINA + url, headers={"User-Agent": UA, "X-Return-Format": "html", "X-No-Cache": "true"})
     try:
@@ -36,7 +39,10 @@ def get(url):
     except OSError as e:  # errore del lettore, non del negozio
         raise OSError(f"Jina: {e}")
     if bloccata(page):
-        raise Blocco("Zalando: pagina bloccata (403 o CAPTCHA)")
+        if riprova and re.search(r"error:? 429", page) and not re.search(r"captcha|Access Denied|error:? 403", page, re.I):
+            time.sleep(PAUSA_429)
+            return get(url, False)
+        raise Blocco("Zalando: pagina bloccata (" + ("429 anche al secondo tentativo" if re.search(r"error:? 429", page) else "403 o CAPTCHA") + ")")
     return page
 
 
@@ -105,7 +111,7 @@ def motivo_scarto(nome, s, escludi, fibre, budget, taglia, tipo=""):
     nn, certo = fibre_non_naturali(comp)
     if certo or (nn is not None and nn > fibre):
         return "fibre"
-    if taglia and s.get("taglie") and not any(ok for t, ok in s["taglie"].items() if t.upper() == taglia.upper()):
+    if taglia and s.get("taglie") and not any(ok for t, ok in s["taglie"].items() if t.upper() in lista_taglie(taglia)):
         return "taglia"
 
 
@@ -114,12 +120,19 @@ def mancanti(s, taglia):
                            ("taglie", s.get("taglie"))) if not v]
 
 
+def dispo(taglie, taglia):
+    """'L disponibile, XL non disponibile' per ogni taglia richiesta (le non elencate dal negozio: non verificata)."""
+    return ", ".join(f"{t} " + ("non verificata" if t not in {x.upper() for x in taglie} else
+                               "disponibile" if any(ok for x, ok in taglie.items() if x.upper() == t) else "non disponibile")
+                     for t in lista_taglie(taglia))
+
+
 def riga(s, url, taglia):
     stock = ", ".join(t for t, ok in s["taglie"].items() if ok)
     if not s["taglie"]:
         disp = "da verificare"
     elif taglia:
-        disp = f"{taglia} disponibile" + (f" (in stock: {stock})" if stock else "")
+        disp = dispo(s["taglie"], taglia) + (f" (in stock: {stock})" if stock else "")
     else:
         disp = stock or "tutte esaurite"
     prezzo = "da verificare" if s["prezzo"] is None else f"{s['prezzo']:.2f}"
@@ -231,6 +244,7 @@ def autotest():
     s = scheda(page)
     assert s["nome"] == "B Maglione" and s["colore"] == "brown/marrone" and s["prezzo"] == 29.39 and s["listino"] == "38,99 €"
     assert s["taglie"] == {"M": True, "L": False} and s["composizione"] == "70% acrilica, 30% lana"
+    assert dispo({"M": True, "L": False}, "L, M, XL") == "L non disponibile, M disponibile, XL non verificata"
     assert s["collo"] == "Tondo" and s["vestibilita"] == "Slim" and s["venditore"] == "Venduto e spedito da Zalando"
     assert s["immagine"] == "https://img01.ztat.net/a.jpg?x=1&y=2"
     assert scheda("<html>niente</html>") is None

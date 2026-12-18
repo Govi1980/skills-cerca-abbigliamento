@@ -23,7 +23,7 @@ def bloccata(page):
     return bool(re.search(r"Target URL returned error:? (403|429|503)|Verifying your connection|<title>\s*Access Denied|captcha-delivery", page, re.I))
 
 
-def get(url, formato):
+def get(url, formato, riprova=True):
     """formato: "html" per la ricerca, "text" per il JSON .js. country=IT: senza, puo' arrivare il negozio USA."""
     time.sleep(PAUSA)
     url += ("&" if "?" in url else "?") + "country=IT"
@@ -34,7 +34,10 @@ def get(url, formato):
     except OSError as e:  # errore del lettore, non del negozio
         raise OSError(f"Jina: {e}")
     if bloccata(page):
-        raise Blocco("Dan John: pagina bloccata (403/429 o controllo anti-robot)")
+        if riprova and re.search(r"error:? 429", page) and not re.search(r"Verifying your connection|Access Denied|captcha|error:? 403", page, re.I):
+            time.sleep(60)  # 429: una pausa e un solo nuovo tentativo
+            return get(url.replace("&country=IT", "").replace("?country=IT", ""), formato, False)
+        raise Blocco("Dan John: pagina bloccata (429 anche al secondo tentativo, 403 o controllo anti-robot)")
     return page
 
 

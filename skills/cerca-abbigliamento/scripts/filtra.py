@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""Filtro unico, uguale per tutti i negozi, applicato a ogni candidato DOPO la lettura.
+Il sub-agente o lo script del negozio legge i dati e basta; gli scarti li decide solo questo script.
+Solo libreria standard, nessuna rete.
+
+Uso:
+  filtra.py <cartella> --budget 100 --taglia L --taglia XL [--tipo REGEX] [--escludi REGEX] [--colori 'beige,tortora,...']
+        [--fibre 20] [--negozi 'Zara,Spada Roma,Dan John'] [--profilo maglione] [--sintetico-ignoto tieni|scarta]
+        [--out candidati.json] [--tutti]
+  filtra.py autotest
+
+Input: <cartella>/<negozio>.jsonl (una riga JSON per candidato: negozio, titolo, prezzo, colore, composizione, taglia,
+vestibilita, link, stato, immagine, misure) e, se presenti, <cartella>/<negozio>.txt (contatori di contatori.py).
+Un negozio che ha girato ma non ha candidati scrive comunque un .jsonl vuoto (o i contatori): file assente = FALLITO.
+
+Controlli, in questo ordine (il primo che scatta e' il motivo dello scarto):
+  tipo (regex sul titolo), esclusioni fisse del profilo + --escludi (su titolo, vestibilita, misure), budget, slim,
+  polo in maglia, fibre non naturali oltre la soglia (acrilico/acrilica compresi), palette dei colori,
+  taglia (scarto solo se TUTTE le taglie richieste sono verificate non disponibili), stato Vinted.
+Composizione: `verificata` (percentuali che sommano 95-105), `nominale` (solo nomi di fibre, niente percentuali),
+`non_verificata` (assente, "da verificare", illeggibile). Solo `verificata` con 0% puo' risultare "senza fibre
+sintetiche"; negli altri casi il capo resta e va riletto se arriva tra i finalisti (campo `rileggere`).
+Fibre non naturali nominate senza percentuali (es. "Lana, Acrilico"): `sintetico: presente, quota ignota`, mai "no".
+Uscita: 0 ok. Stampa i sopravvissuti, gli scarti per negozio (stesse chiavi di contatori.py) e una riga ESITO per negozio:
+ok | nessun risultato | PARZIALE | FALLITO | SALTATO."""
+import argparse, glob, json, os, re, sys, unicodedata
+
+QUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, QUI)
+import contatori
+
+NON_NAT = re.compile(r"poliest|polyest|acril|acryl|poliammid|poliamid|polyamid|nylon|nailon|elast|spandex|lycra|viscos|"
+                     r"rayon|modal|lyocell|tencel|acetat|poliuretan|polyuret|polipropilen|polyprop|pvc|similpelle|ecopelle", re.I)
+SCARTI = ("slim", "fibre", "polo", "taglia", "budget", "colore", "altro")
+PREFIX = {"doppelganger": "DP", "spadaroma": "SP", "ovs": "OV", "zara": "ZA", "zalando": "ZL", "vinted": "VI",
+          "decathlon": "DE", "amazon": "AM", "danjohn": "DJ"}
+VINTED_OK = ("nuovo con cartellino", "nuovo senza cartellino", "ottimo")
+
+# Profilo maglione: tipo giusto e capi che non lo sono (la lingua e' quella dei titoli dei negozi).
+TIPO_MAGLIONE = r"maglion|pullover|\bmaglia\b|cardigan|sweater|knit|\bpull\b|serafino|henley|jumper|dolcevita|lupetto|girocollo"
+FISSE_MAGLIONE = (r"gilet|smanicat|sleeveless|guanti|guanto|felpa|felpe|hoodie|sweatshirt|cappuccio|giacca|giubbott|jacket|blazer|"
+                  r"camicia|imbottit|trapunt|padded|scamosciat|sciarpa|cappello|berretto|pantalon|calz")
+
+KNIT = r"maglia|maglieria|lana|cashmere|merino|knit|pullover|maglion|sweater|cardigan"
+
+
+def norm(t):
+    t = unicodedata.normalize("NFD", str(t or "").lower())
+    return "".join(c for c in t if unicodedata.category(c) != "Mn")
+
+
+def slug(t):
+    return re.sub(r"[^a-z0-9]", "", norm(t))
+
+
+def num(x):
+    try:
+        return float(str(x).replace(",", ".").replace("€", "").strip())
+    except ValueError:
+        return None
+
+
+def lista_taglie(t):
+    out = []
+    for x in re.split(r"[,;]", ",".join(t) if isinstance(t, (list, tuple)) else str(t or "")):
+        x = x.strip().upper()
+        if x and x not in out:
+            out.append(x)
+    return out
+
+
+# ---------------------------------------------------------------- composizione
+def composizione(testo):
+    """(stato, nn, sintetico). stato: verificata | nominale | non_verificata. nn: % non naturali o None.
+    sintetico: no | si | presente, quota ignota | non noto."""
+    t = str(testo or "").strip()
+    if not t or t == "-" or re.search(r"da verificare|non leggibile", t, re.I) and not re.search(r"\d\s*%", t):
+        return "non_verificata", None, "non noto"
+    t = re.sub(r"\b(fodera|lining|imbottitura)\b[^.;\-]*", " ", t, flags=re.I)
+    t = re.sub(r"\([^)]*\)", " ", t)
+    prima = [(float(p.replace(",", ".")), n.strip()) for p, n in
+             re.findall(r"(\d{1,3}(?:[.,]\d+)?)\s*%\s*(?:di\s+)?([a-zà-ù][a-zà-ù \-]*?)(?=[,;/]|\d|$|\s+e\s|\s+\()", t, re.I)]
+    dopo = [(float(p.replace(",", ".")), n.strip()) for n, p in
+            re.findall(r"([a-zà-ù][a-zà-ù\-]*)\s+(\d{1,3}(?:[.,]\d+)?)\s*%", t, re.I)]
+    valide = [c for c in (prima, dopo) if c and 95 <= sum(p for p, _ in c) <= 105]
+    coppie = max(valide, key=len) if valide else (prima or dopo)
+    tot = sum(p for p, _ in coppie)
+    if coppie and 95 <= tot <= 105:
+        nn = round(sum(p for p, n in coppie if NON_NAT.search(n)))
+        return "verificata", nn, "si" if nn else "no"
+    if NON_NAT.search(t):
+        return "nominale" if not coppie else "non_verificata", None, "presente, quota ignota"
+    if coppie or re.search(r"[a-zà-ù]{3,}", t, re.I):
+        return ("nominale" if not coppie else "non_verificata"), None, "non noto"
+    return "non_verificata", None, "non noto"
+
+
+# ---------------------------------------------------------------- taglie
+def stato_taglie(campo, T):
+    """{taglia richiesta: disponibile | non disponibile | non verificata}."""
+    c = norm(campo)
+    out = {t: "non verificata" for t in T}
+    if not c.strip() or c.strip() == "-":
+        return out
+    stock = re.search(r"in stock:?\s*([^)]*)", c)
+    insto = {x.strip().upper() for x in re.split(r"[,;/ ]+", stock.group(1)) if x.strip()} if stock else None
+    esplicite = {m.group(1).upper(): m.group(2) for m in
+                 re.finditer(r"\b(xxs|xs|s|m|l|xl|xxl|3xl|4xl|\d{2,3})\s+(non disponibile|non verificata|disponibile|esaurit[ao])", c)}
+    token = {x.upper() for x in re.findall(r"[a-z0-9]+", c)}
+    for t in T:
+        if t in esplicite:
+            e = esplicite[t]
+            out[t] = "non disponibile" if e.startswith(("non disp", "esaur")) else ("non verificata" if e.startswith("non verif") else "disponibile")
+        elif insto is not None:
+            out[t] = "disponibile" if t in insto else "non disponibile"
+        elif not esplicite and t in token and not re.search(r"non disponibile|esaurit", c):
+            out[t] = "disponibile"  # es. Vinted: l'annuncio e' gia' nella taglia
+    return out
+
+
+# ---------------------------------------------------------------- un candidato
+def valuta(r, o):
+    """Applica i controlli a una riga. Ritorna dict con scarti (motivo di contatore, testo), da_verificare, ecc."""
+    titolo, vest = str(r.get("titolo", "")), str(r.get("vestibilita", ""))
+    extra = " ".join(str(r.get(k, "")) for k in ("misure", "note", "descrizione"))
+    testo = " ".join([titolo, vest, extra])
+    scarti, dv = [], []
+
+    def scarta(chiave, testo_):
+        scarti.append((chiave, testo_))
+
+    if o.tipo and not re.search(o.tipo, titolo, re.I):
+        scarta("altro", "tipo di capo diverso")
+    elif o.fisse and re.search(o.fisse, norm(titolo + " " + vest + " " + extra), re.I):
+        m = re.search(o.fisse, norm(titolo + " " + vest + " " + extra), re.I)
+        scarta("altro", f"esclusione fissa ({m.group(0)})")
+    elif o.escludi and re.search(o.escludi, norm(testo), re.I):
+        m = re.search(o.escludi, norm(testo), re.I)
+        scarta("altro", f"esclusione ({m.group(0)})")
+    p = num(r.get("prezzo"))
+    if p is None:
+        dv.append("prezzo")
+    elif p > o.budget and not scarti:
+        scarta("budget", "oltre il budget")
+    if not scarti and re.search(r"\bslim\b", norm(titolo + " " + vest)):
+        scarta("slim", "slim fit")
+    if not scarti and re.search(r"\bpolo\b", norm(titolo)) and re.search(KNIT, norm(testo + " " + str(r.get("composizione", ""))), re.I) \
+            and not re.search(r"pique", norm(testo)):
+        scarta("polo", "polo in maglia")
+    stato_c, nn, sint = composizione(r.get("composizione"))
+    if not scarti and nn is not None and nn > o.fibre:
+        scarta("fibre", f"fibre non naturali {nn}%")
+    if not scarti and sint == "presente, quota ignota" and o.sintetico_ignoto == "scarta":
+        scarta("fibre", "fibre sintetiche presenti, quota ignota")
+    if stato_c == "non_verificata":
+        dv.append("composizione non verificata")
+    elif stato_c == "nominale":
+        dv.append("composizione senza percentuali")
+    if sint == "presente, quota ignota":
+        dv.append("fibre sintetiche presenti, quota ignota")
+    col = norm(r.get("colore", ""))
+    fuori = False
+    if o.colori:
+        if not col.strip() or col.strip() == "-":
+            dv.append("colore")
+        elif not any(c in col for c in o.colori):
+            fuori = True
+            if not scarti:
+                scarta("colore", f"colore fuori palette ({r.get('colore')})")
+    T = o.taglie
+    tg = stato_taglie(r.get("taglia", ""), T) if T else {}
+    if T and not scarti and all(v == "non disponibile" for v in tg.values()):
+        scarta("taglia", "taglia non disponibile")
+    elif T and not any(v == "disponibile" for v in tg.values()):
+        dv.append("taglia")
+    if r.get("stato") is not None and slug(r.get("negozio")) == "vinted" and norm(r.get("stato")) not in VINTED_OK and not scarti:
+        scarta("altro", "stato Vinted non ammesso")
+    if not r.get("link"):
+        dv.append("link")
+    return dict(scarti=scarti, da_verificare=dv, composizione_stato=stato_c, nn=nn, sintetico=sint,
+                senza_sintetiche=bool(stato_c == "verificata" and nn == 0), taglie=tg, prezzo_num=p, flag_colore=fuori,
+                rileggere=bool(stato_c != "verificata" or (T and not any(v == "disponibile" for v in tg.values()))))
+
+
+# ---------------------------------------------------------------- negozi: ok / nessun risultato / FALLITO
+def esito_negozio(nome, righe, cont, scartati, idonei):
+    """righe: None se il .jsonl manca. cont: dict dei contatori o None."""
+    esito = (cont or {}).get("esito", "")
+    err = (cont or {}).get("errore", "-")
+    stop = (cont or {}).get("stop", "")
+    ripr = " Riprovabile: pausa e un solo nuovo tentativo." if re.search(r"\b429\b", err or "") else ""
+    n = len(righe or [])
+    if esito == "saltato":
+        return f"SALTATO: {err if err not in ('-', '') else 'motivo non indicato'}"
+    if esito == "errore" or stop == "errore":
+        if n:
+            return f"PARZIALE: letti {n} candidati poi errore ({err}); i colori o le pagine successive non sono stati cercati.{ripr}"
+        return f"FALLITO: {err if err not in ('-', '') else 'errore non specificato'}. Non e' 'nessun risultato': il negozio non ha risposto.{ripr}"
+    if righe is None and cont is None:
+        return "FALLITO: nessun file ricevuto (ne' righe ne' contatori). Non e' 'nessun risultato': un negozio che gira senza trovare nulla scrive comunque un file vuoto."
+    if n == 0:
+        dett = ""
+        if cont:
+            dett = f" (letti {cont.get('letti', '-')}, scarti " + " ".join(f"{k} {cont.get(k, '-')}" for k in SCARTI) + ")"
+        return "nessun risultato" + (dett or " (file vuoto)")
+    if idonei == 0:
+        return f"nessun risultato dopo il filtro ({n} letti, tutti scartati)"
+    return f"ok, {n} letti, {idonei} idonei dopo il filtro"
+
+
+def esegui(o):
+    files = sorted(glob.glob(os.path.join(o.cartella, "*.jsonl")))
+    cont, _ = contatori.leggi(o.cartella) if os.path.isdir(o.cartella) else ({}, [])
+    negozi, cand, avvisi = {}, {}, []
+    for f in files:
+        sg = slug(os.path.basename(f)[:-6])
+        righe = []
+        for riga in open(f, encoding="utf-8"):
+            riga = riga.strip()
+            if not riga:
+                continue
+            try:
+                righe.append(json.loads(riga))
+            except ValueError:
+                avvisi.append(f"{sg}: riga non JSON ignorata")
+        negozi[sg] = {"righe": righe}
+    for sg in cont:
+        negozi.setdefault(sg, {"righe": None})
+    attesi = [slug(x) for x in re.split(r"[,;]", o.negozi) if x.strip()]
+    for sg in attesi:
+        negozi.setdefault(sg, {"righe": None})
+    tempi = [os.path.getmtime(f) for f in files]
+    if tempi:
+        for f in files:
+            if max(tempi) - os.path.getmtime(f) > 7200:
+                avvisi.append(f"{os.path.basename(f)}: file piu' vecchio di oltre 2 ore degli altri: possibile mescolanza con un'altra ricerca")
+    riepilogo = {}
+    for sg in sorted(negozi):
+        righe = negozi[sg]["righe"]
+        pre = PREFIX.get(sg, sg[:2].upper())
+        sc = dict.fromkeys(SCARTI, 0)
+        idonei = 0
+        for i, r in enumerate(righe or [], 1):
+            r = {k: v for k, v in r.items() if v not in (None, "")}
+            v = valuta(r, o)
+            cid = f"{pre}{i:02d}"
+            r.update(id=cid, scarti=[t for _, t in v["scarti"]], da_verificare=v["da_verificare"], flag_colore=v["flag_colore"],
+                     prezzo_num=v["prezzo_num"], nn=v["nn"], composizione_stato=v["composizione_stato"], sintetico=v["sintetico"],
+                     senza_sintetiche=v["senza_sintetiche"], taglie=v["taglie"], rileggere=v["rileggere"])
+            cand[cid] = r
+            if v["scarti"]:
+                sc[v["scarti"][0][0]] += 1
+            else:
+                idonei += 1
+        riepilogo[sg] = dict(display=((righe or [{}])[0].get("negozio") if righe else None) or sg, letti=len(righe or []), idonei=idonei,
+                             scarti=sc, esito=esito_negozio(sg, righe, cont.get(sg), sc, idonei))
+    meta = dict(budget=o.budget, soglia_fibre=o.fibre, taglie=o.taglie, palette=o.colori, profilo=o.profilo,
+                negozi={sg: dict(display=x["display"], totale=x["letti"], scartati=x["letti"] - x["idonei"],
+                                 motivi={k: v for k, v in x["scarti"].items() if v}, esito=x["esito"]) for sg, x in riepilogo.items()},
+                avvisi=[f"{sg}: {x['esito']}" for sg, x in riepilogo.items() if x["esito"].startswith(("FALLITO", "PARZIALE", "SALTATO"))] + avvisi)
+    out = o.out or os.path.join(o.cartella, "candidati.json")
+    json.dump({"meta": meta, "candidati": cand}, open(out, "w", encoding="utf-8"), ensure_ascii=False)
+    return cand, riepilogo, out
+
+
+def stampa(cand, riepilogo, out, tutti):
+    print("ID | titolo | colore | prezzo | composizione (stato) | sintetico | taglie | da verificare")
+    for c in cand.values():
+        if c["scarti"]:
+            continue
+        tg = ",".join(f"{k}:{v}" for k, v in c["taglie"].items()) or "-"
+        print(f"{c['id']} | {str(c.get('titolo', ''))[:60]} | {c.get('colore', '-')} | {c.get('prezzo', '-')} | "
+              f"{str(c.get('composizione', '-'))[:45]} ({c['composizione_stato']}) | {c['sintetico']} | {tg} | {', '.join(c['da_verificare']) or '-'}")
+    if tutti:
+        print("\nSCARTATI")
+        for c in cand.values():
+            if c["scarti"]:
+                print(f"{c['id']} | {str(c.get('titolo', ''))[:60]} | {c.get('colore', '-')} | {', '.join(c['scarti'])}")
+    print("\nRIEPILOGO")
+    for sg, x in riepilogo.items():
+        print(f"{x['display']}: {x['letti']} letti, {x['idonei']} idonei, scarti " + " ".join(f"{k} {v}" for k, v in x["scarti"].items()))
+    print("\nESITO PER NEGOZIO")
+    for sg, x in riepilogo.items():
+        print(f"{x['display']}: {x['esito']}")
+    print("scritto:", out)
+
+
+def opzioni(argv):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cartella")
+    ap.add_argument("--budget", type=float, default=1e9)
+    ap.add_argument("--taglia", action="append", default=[])
+    ap.add_argument("--tipo", default="")
+    ap.add_argument("--escludi", default="")
+    ap.add_argument("--colori", default="")
+    ap.add_argument("--fibre", type=float, default=20)
+    ap.add_argument("--negozi", default="")
+    ap.add_argument("--profilo", default="", choices=("", "maglione"))
+    ap.add_argument("--sintetico-ignoto", default="tieni", choices=("tieni", "scarta"))
+    ap.add_argument("--out", default="")
+    ap.add_argument("--tutti", action="store_true")
+    o = ap.parse_args(argv)
+    o.taglie = lista_taglie(o.taglia)
+    o.colori = [norm(c).strip() for c in re.split(r"[,;]", o.colori) if c.strip()]
+    o.fisse = ""
+    if o.profilo == "maglione":
+        o.tipo = o.tipo or TIPO_MAGLIONE
+        o.fisse = FISSE_MAGLIONE
+    o.escludi = norm(o.escludi)
+    return o
+
+
+def autotest():
+    import tempfile
+    # composizione
+    assert composizione("100% Cotone")[:2] == ("verificata", 0)
+    assert composizione("82% COTONE,18% POLIAMMIDE")[:2] == ("verificata", 18)
+    assert composizione("92% cotone, 8% yak")[:2] == ("verificata", 0)
+    assert composizione("Lana, Acrilico") == ("nominale", None, "presente, quota ignota")
+    assert composizione("Lana")[0] == "nominale" and composizione("Lana")[2] == "non noto"
+    assert composizione("da verificare")[0] == "non_verificata" and composizione("")[0] == "non_verificata"
+    assert composizione("100% ACRILICA")[1] == 100 and composizione("cashmere, lana, percentuali non indicate")[0] == "nominale"
+    assert composizione("52% poliestere 36% acrilica 10% lana 2% elastan")[1] == 90
+    assert composizione("Cotone 98% Elastan 2%")[1] == 2
+    # taglie
+    assert stato_taglie("L disponibile (in stock: M, L, XL, XXL)", ["L", "XL"]) == {"L": "disponibile", "XL": "disponibile"}
+    assert stato_taglie("L disponibile (in stock: M, L)", ["L", "XL"]) == {"L": "disponibile", "XL": "non disponibile"}
+    assert stato_taglie("L", ["L", "XL"]) == {"L": "disponibile", "XL": "non verificata"}
+    assert stato_taglie("XL disponibile", ["L"]) == {"L": "non verificata"}
+    assert stato_taglie("L non verificata", ["L"]) == {"L": "non verificata"}
+    assert stato_taglie("L non disponibile", ["L"]) == {"L": "non disponibile"}
+
+    class O:  # opzioni di prova: profilo maglione, palette beige/verde, budget 100, taglie L e XL
+        pass
+    o = opzioni(["x", "--budget", "100", "--taglia", "L", "--taglia", "XL", "--profilo", "maglione",
+                 "--colori", "beige,tortora,panna,avorio,marrone,verde,sabbia,argilla,ecru,burro,cammello,kaki,grigio chiaro"])
+
+    def v(**k):
+        base = dict(negozio="X", titolo="Maglione uomo", prezzo=40, colore="beige", composizione="100% lana", taglia="L disponibile", link="u")
+        base.update(k)
+        return valuta(base, o)
+    ok = v()
+    assert not ok["scarti"] and ok["senza_sintetiche"]
+    assert v(titolo="Guanti in Tessuto Combinato Effetto Teddy", colore="marrone")["scarti"][0][1].startswith("tipo")
+    assert v(titolo="STARTER FELPA CON CAPPUCCIO VERDE - Felpa con cappuccio", colore="verde oliva")["scarti"]
+    assert v(titolo="Felix Hardy POLO COLLAR PULLOVER PACK OF 2 - Maglione", composizione="100% cotone")["scarti"][0][0] == "polo"
+    assert v(titolo="Giacca uomo in maglia Punto Milano con tasche a toppa", colore="nut")["scarti"]
+    assert v(titolo="Maglia imbottita scamosciata", colore="marrone", composizione="da verificare")["scarti"]
+    assert v(titolo="Polo zara verde ecru", colore="verde")["scarti"]
+    r = v(titolo="Maglione sorbino tg.L colore panna", composizione="Lana, Acrilico")
+    assert not r["scarti"] and r["sintetico"] == "presente, quota ignota" and not r["senza_sintetiche"] and r["rileggere"]
+    assert v(titolo="Cardigan", composizione="52% poliestere 48% lana")["scarti"][0][0] == "fibre"
+    assert v(titolo="Pullover", composizione="82% cotone 18% poliammide")["scarti"] == []
+    assert v(titolo="Pullover slim", composizione="100% lana")["scarti"][0][0] == "slim"
+    assert v(titolo="Pullover", prezzo=150)["scarti"][0][0] == "budget"
+    assert v(titolo="Pullover", taglia="L non disponibile, XL non disponibile")["scarti"][0][0] == "taglia"
+    assert v(titolo="Pullover", taglia="L non disponibile")["scarti"] == []
+    assert v(titolo="Pullover", colore="dark blue/blu scuro")["scarti"][0][0] == "colore"
+    assert v(titolo="Gilet in lana")["scarti"]
+    r = v(titolo="Maglia collo a serafino 100% lana", composizione="100% lana", taglia="XL disponibile")
+    assert not r["scarti"] and r["taglie"]["XL"] == "disponibile" and r["taglie"]["L"] == "non verificata"
+    # esiti per negozio
+    assert esito_negozio("a", None, None, {}, 0).startswith("FALLITO")
+    assert esito_negozio("a", [], None, {}, 0) == "nessun risultato (file vuoto)"
+    assert esito_negozio("a", None, {"esito": "errore", "errore": "429"}, {}, 0).startswith("FALLITO: 429")
+    assert "Riprovabile" in esito_negozio("a", None, {"esito": "errore", "errore": "429"}, {}, 0)
+    assert esito_negozio("a", [{}], {"esito": "errore", "errore": "403"}, {}, 0).startswith("PARZIALE")
+    assert esito_negozio("a", None, {"esito": "ok", "letti": "8", "slim": "8"}, {}, 0).startswith("nessun risultato (letti 8")
+    # cartella intera
+    d = tempfile.mkdtemp()
+    open(os.path.join(d, "vinted.jsonl"), "w").write(json.dumps(dict(negozio="Vinted", titolo="Maglione uomo", prezzo=5, colore="Beige",
+                                                                    composizione="Lana, Acrilico", taglia="L", stato="Ottimo", link="u")) + "\n")
+    open(os.path.join(d, "ovs.jsonl"), "w").write("")
+    contatori.scrivi_file(d, "danjohn", [("esito", "ok"), ("risultati", "0"), ("letti", "9"), ("slim", "9")])
+    o2 = opzioni([d, "--negozi", "Vinted,OVS,Dan John,Amazon", "--taglia", "L", "--profilo", "maglione", "--colori", "beige"])
+    cand, rie, out = esegui(o2)
+    assert rie["vinted"]["idonei"] == 1 and rie["ovs"]["esito"] == "nessun risultato (file vuoto)"
+    assert rie["danjohn"]["esito"].startswith("nessun risultato (letti 9") and rie["amazon"]["esito"].startswith("FALLITO")
+    assert cand["VI01"]["sintetico"] == "presente, quota ignota"
+    print("autotest ok")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["autotest"]:
+        autotest()
+    else:
+        o = opzioni(sys.argv[1:])
+        if not os.path.isdir(o.cartella):
+            print(f"ERRORE: cartella assente: {o.cartella}")
+            sys.exit(2)
+        stampa(*esegui(o), o.tutti)

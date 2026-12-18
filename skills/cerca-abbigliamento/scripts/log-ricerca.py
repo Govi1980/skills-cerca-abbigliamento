@@ -282,7 +282,7 @@ def principale(a):
         d = dati.get(k)
         chiamate = sum(1 for _, neg, _, az, _ in voci for r in az if r["neg"] == k and r["nome"] not in ("Agent", "Task")) + 0
         if d is None:
-            nota = ("file contatori assente: lo script non ha scritto in questa cartella o il sub-agente non ha chiuso con i contatori"
+            nota = ("FALLITO (non \"nessun risultato\"): file contatori assente: lo script non ha scritto in questa cartella o il sub-agente non ha chiuso con i contatori"
                     if chiamate else "file contatori assente e nessuna azione registrata: negozio non lanciato o trascrizione non trovata")
             ctrl.append(f"| {nome_n} | MANCANTE | - | - | {chiamate} | {nota} |")
         else:
