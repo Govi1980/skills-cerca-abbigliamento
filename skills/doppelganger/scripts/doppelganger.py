@@ -109,7 +109,7 @@ def product(ref, color_filter=None):
 
 
 NATURALI = ("cotone", "cotton", "lino", "linen", "canapa", "lana", "wool", "merino", "cashmere", "seta", "silk", "alpaca", "mohair")
-NON_NAT = ("poliestere", "polyester", "acrilico", "acrylic", "poliammide", "poliamide", "nylon", "polyamide", "elastan",
+NON_NAT = ("poliestere", "polyester", "acrilico", "acrilica", "acrylic", "poliammide", "poliamide", "nylon", "polyamide", "elastan",
            "elastane", "lycra", "viscosa", "viscose", "modal", "modale", "lyocell", "tencel", "acetato", "poliuretano")
 
 

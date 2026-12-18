@@ -1,13 +1,19 @@
 ---
 name: ovs
-description: Cerca prodotti su OVS (ovs.it, Oviesse) e ne legge composizione, caratteristiche, cura, colori, taglie e disponibilità online. Usala quando l'utente chiede di cercare, trovare o confrontare capi OVS, di controllare la composizione di un tessuto o se una taglia è disponibile, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su OVS. Prova prima strumenti gratuiti (Jina, Parallel) e usa Firecrawl solo come riserva; funziona anche da telefono, senza browser.
+description: Cerca prodotti su OVS (ovs.it, Oviesse) e ne legge composizione, caratteristiche, cura, colori, taglie e disponibilità online. Usala quando l'utente chiede di cercare, trovare o confrontare capi OVS, di controllare la composizione di un tessuto o se una taglia è disponibile, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su OVS. Con Bash e python3 usa uno script (0 crediti); altrimenti strumenti gratuiti (Jina, Parallel) e Firecrawl solo come riserva; funziona anche da telefono, senza browser.
 ---
 
 # OVS search
 
 Niente browser: così funziona anche da telefono.
 
-## Catena di lettura (dal gratuito al costoso)
+## Metodo preferito: script (0 crediti, serve Bash con rete)
+`python3 -I "${CLAUDE_SKILL_DIR}/scripts/ovs.py" cerca --query "<termine>" [--query "<sinonimo>"] --taglia L --budget 100 --escludi '<regex>' --limite 20`
+- Stampa i candidati già filtrati (slim, fibre, polo in maglia, budget, taglia) e una riga `ESITO`. Il tipo di capo e il genere non sono filtrati: usa `--escludi` (es. `'t-shirt|donna'`) e controlla i titoli.
+- `ovs.py product <codice o URL>`: composizione, prezzo, vestibilità e disponibilità per colore e taglia di una scheda.
+- Usa un endpoint non documentato del sito. Se stampa `ERRORE` con 403 o 429, non riprovare lo script e non aggirare il blocco: dillo all'utente. Se l'errore è di altro tipo, o mancano Bash o `python3`, passa alla catena qui sotto.
+
+## Catena di lettura (ripiego, dal gratuito al costoso)
 Per ogni pagina prova in quest'ordine e passa al livello dopo se lo strumento non c'è, dà errore, pagina vuota, o manca il dato chiave:
 1. **Jina Reader**: WebFetch su `https://r.jina.ai/<URL completo>`. **Le pagine OVS sono lunghe (~190.000 caratteri) e WebFetch ne legge solo 100.000 alla volta: i prodotti e la composizione stanno nella parte oltre, quindi rileggi con `offset: 100000`** (testato: ricerca con 5 prodotti e prezzi; scheda con prezzo, composizione e taglie con stato "disponibilità limitata"). Lo stato per taglia è parziale: "limitata" non vuol dire esaurita e per alcune taglie manca.
 2. **Parallel Search** `web_fetch` (`urls`, `objective`, `session_id`, `model_name`): composizione, prezzo, materiale, vestibilità e cura sulla scheda, senza bisogno di offset; non mostra le taglie.
