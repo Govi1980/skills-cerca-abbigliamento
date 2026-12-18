@@ -22,7 +22,7 @@ FIB = "|".join(NATURALI + NON_NAT)
 
 def percentuali_fibre(testo):
     """Solo le coppie fibra/percentuale scritte nella descrizione."""
-    return ", ".join(re.findall(rf"\d{{1,3}}\s*%\s*(?:di\s+)?\b(?:{FIB})\b|\b(?:{FIB})\b\s*\d{{1,3}}\s*%", testo, re.I))
+    return ", ".join(dict.fromkeys(x.lower() for x in re.findall(rf"\d{{1,3}}\s*%\s*(?:di\s+)?\b(?:{FIB})\b|\b(?:{FIB})\b\s*\d{{1,3}}\s*%", testo, re.I)))
 
 
 def get(url):
@@ -145,7 +145,8 @@ def autotest():
     assert taglia_e_stato(annunci(p)[0]) == ("L", "Ottime")
     s = scheda('"code":"material","data":{"title":"M","value":"Cotone, Lana"},"description":"d \\"x\\"","image":"", "can_buy":true')
     assert s["material"] == "Cotone, Lana" and s["descrizione"] == 'd "x"' and not s["venduto"]
-    assert percentuali_fibre("Mix 70% e 30%, 100% Merino, taglia 5") == "100% Merino"
+    assert percentuali_fibre("Mix 70% e 30%, 100% Merino, taglia 5") == "100% merino"
+    assert percentuali_fibre("100% lana. 100% Lana") == "100% lana"
     print("autotest ok")
 
 
