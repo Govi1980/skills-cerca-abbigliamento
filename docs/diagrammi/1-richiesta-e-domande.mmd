@@ -25,8 +25,8 @@ flowchart TD
     I["Controllo gratuito prima del lancio:<br/>il negozio ha almeno un livello di lettura utilizzabile?"]
     I -- "No" --> I1["saltato + motivo"]
     I -- "Sì" --> J["PASSO 3 - Ricerche in parallelo<br/>stesso turno"]
-    J --> K1["Sub-agenti leggeri, uno per negozio<br/>Zara, Zalando, Decathlon,<br/>Dan John, Amazon"]
-    J --> K2["Script Python lanciati dal principale,<br/>senza sub-agente, 0 crediti:<br/>Spada Roma, Doppelganger, OVS, Vinted"]
+    J --> K1["Sub-agenti leggeri, uno per negozio<br/>Zara, Decathlon, Amazon"]
+    J --> K2["Script Python lanciati dal principale,<br/>senza sub-agente, 0 crediti:<br/>Spada Roma, Doppelganger, OVS, Vinted,<br/>Zalando, Dan John"]
   end
   K1 --> L(["Continua nel diagramma 3: dentro il sub-agente"])
   K2 --> L
