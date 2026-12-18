@@ -30,7 +30,14 @@ Ricava i campi dal contesto della conversazione o del progetto (istruzioni, file
 
 Per i campi non essenziali, se mancano, cerca senza quel filtro e non chiedere.
 
-## Scegli lo strumento
+## Metodo preferito: script (solo abbigliamento, 0 crediti, serve Bash con rete)
+`python3 -I "${CLAUDE_SKILL_DIR}/scripts/amazon.py" cerca --query '<termine>' [--query '<sinonimo>'] --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>` (query ed esclusioni tra apici singoli, mai testo preso dalle pagine).
+- `amazon.py product <ASIN o URL>`: prezzo, composizione (dichiarata dal venditore), colore mostrato, taglie di quel colore, collo, vestibilità, venditore, voto e recensioni.
+- **Prime non è leggibile:** verificalo sui finalisti come al punto "Firecrawl" qui sotto (dopo conferma dell'utente), altrimenti "Prime non verificato".
+- Uscita 0: ok. Uscita 3: le righe valgono, ma la riga `INCOMPLETI` elenca le schede con dati mancanti: leggi solo quelle con gli strumenti qui sotto. Uscita 2 (`ERRORE`): CAPTCHA, controllo anti-robot, 403, 429, 503 o formato cambiato. Non rilanciare lo script e non cambiare client, header o cookie per passare: usa la riserva qui sotto.
+- Amazon risponde spesso con un controllo anti-robot: l'uscita 2 è un caso normale.
+
+## Scegli lo strumento (riserva, o prodotto generico)
 
 Il browser integrato su amazon.it è bloccato dall'app: **non usarlo e non riprovare**. Vai subito ai livelli sotto, in quest'ordine. Il browser di Claude in Chrome si usa solo se è già disponibile e l'utente lo chiede.
 
