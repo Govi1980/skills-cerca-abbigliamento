@@ -13,7 +13,14 @@ Niente gilet (maglioni senza maniche, "smanicato", "sleeveless"). È sempre atti
 ## Preferenze da chiedere prima della ricerca
 Si chiedono e si confermano tutte insieme, nello stesso giro dei menu del passo 2. Non si applicano mai in automatico e senza risposta non si cerca.
 - **Esclusioni:** `Sì, tutte e tre` / `Ne tolgo alcune` (secondo menu "Quali esclusioni tolgo?") / `Nessuna esclusione`.
-- **Priorità di gradimento per tipologia:** chiedi all'utente di ordinare le tipologie che preferisce: cardigan, a V, serafino (henley), trecce (Aran), coste, altre che indica lui. Può anche scegliere "nessuna preferenza". Le tipologie non indicate non hanno bonus.
+- **Priorità di gradimento per tipologia:** le tipologie sono 6, più del limite di 4 voci di un menu a scelta, quindi NON usare un menu: scrivi l'elenco numerato completo e chiedi di rispondere con i numeri in ordine di preferenza (es. "2, 1, 3"):
+  1. cardigan
+  2. a V
+  3. serafino (collo con bottoni, detto anche henley)
+  4. trecce (Aran)
+  5. coste
+  6. altre (l'utente scrive quali)
+  Può rispondere anche "nessuna preferenza". Le tipologie non indicate non hanno bonus. Controlla che nella domanda compaiano tutte e 6 le voci.
 - **Principi sul guardaroba** (due voci, tenibili o tolte): complementarietà e abbinamento (sotto).
 
 ## Come si applicano: bonus e malus sotto il voto
