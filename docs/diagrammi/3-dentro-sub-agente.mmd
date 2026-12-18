@@ -1,0 +1,23 @@
+flowchart TD
+  A(["Sub-agente di un negozio<br/>Zara, Zalando, Decathlon, Dan John, Amazon,<br/>più OVS e Vinted solo come ripiego se lo script fallisce<br/>riceve: skill del negozio, criteri, esclusioni,<br/>formato, cartella dei contatori"]) --> B["Cerca nel catalogo con la catena di lettura del negozio<br/>dal gratuito al costoso"]
+  B --> C["Legge una pagina di catalogo<br/>solo i campi che servono, testo e non screenshot"]
+  C --> D["Applica le esclusioni sul titolo e sui filtri<br/>sempre attive: slim, fibre non naturali oltre 20% (anche acrilica),<br/>mai polo in maglia, più quelle passate"]
+  D --> E["Scarta solo con prova esplicita<br/>dato assente = tieni e marca 'da verificare'"]
+  E --> F{"Candidato idoneo?<br/>tipo giusto, esclusioni ok, colore in palette,<br/>budget ok, taglia non verificata non disponibile"}
+  F -- "No" --> G["Scarto contato:<br/>slim, fibre, polo, taglia, budget, colore, altro"]
+  F -- "Sì" --> H["Idoneo: valuta ogni variante colore<br/>come candidato separato"]
+  G --> I
+  H --> I{"Stop?"}
+  I -- "K = 20 idonei raggiunti" --> J
+  I -- "6 pagine di fila senza nuovi idonei" --> J
+  I -- "Altrimenti" --> C
+  J["Ordina i migliori N = 10:<br/>1. rispetta tutte le esclusioni<br/>2. colore più in alto in elenco<br/>3. meno fibre non naturali<br/>4. taglia già visibile come disponibile<br/>5. prezzo più basso"]
+  J --> K["Verifica approfondita solo sui migliori N:<br/>apre la scheda, composizione, taglia principale<br/>solo se visibile senza costi, foto, misure, recensioni"]
+  K --> L["Gli altri candidati restano nei risultati:<br/>taglia 'non verificata', nessun livello 2"]
+  L --> M["Scrive i candidati nel file jsonl<br/>e i contatori con contatori.py scrivi"]
+  M --> N(["Restituisce solo l'esito, non le righe"])
+
+  B -. "livello fallisce<br/>403, 503, pagina vuota, strumento assente" .-> R["Passa al livello successivo<br/>1 tentativo per livello"]
+  R -. "tutti i livelli falliti" .-> R1["esito: errore o saltato + motivo<br/>gli altri negozi continuano"]
+  B -. "permesso negato, CAPTCHA,<br/>429 del negozio" .-> S["Si ferma subito, nessuna via alternativa"]
+  B -. "429 del lettore<br/>Jina, Parallel, WebFetch, Firecrawl" .-> T["Livello successivo<br/>annota 'strumento:429' nei ripieghi"]

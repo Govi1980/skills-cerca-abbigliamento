@@ -1,0 +1,26 @@
+flowchart LR
+  subgraph SA["Sub-agenti, catena dal gratuito al costoso"]
+    direction TB
+    Z1["ZARA"] --> Z2["1. Connettore Zara<br/>zara_search, zara_product<br/>gratuito, taglie per colore"] --> Z3["2. Parallel web_fetch<br/>senza taglie"] --> Z4["3. Jina<br/>ricerca ok, scheda 403"] --> Z5["4. Firecrawl<br/>ultima riserva"]
+    ZA["ZALANDO"] --> ZA1["1. WebFetch"] --> ZA2["2. Parallel"] --> ZA3["3. Jina"] --> ZA4["4. Firecrawl<br/>mai per le sole taglie"]
+    O1["OVS<br/>sub-agente solo come ripiego"] --> O2["1. Jina con offset<br/>pagine lunghe"] --> O3["2. Parallel"] --> O4["3. Firecrawl<br/>taglie non verificate"]
+    D1["DECATHLON"] --> D2["1. Jina"] --> D3["2. Parallel"] --> D4["3. Firecrawl<br/>mai per il solo stock"]
+    DJ["DAN JOHN"] --> DJ1["Solo Firecrawl<br/>location IT<br/>anti-robot = errore, stop"]
+    AM["AMAZON<br/>solo Prime"] --> AM1["Browser non usato<br/>bloccato dall'app"] --> AM2["1. Parallel"] --> AM3["2. Crawl4AI sul Mac<br/>se esiste ~/.venvs/crawl4ai"] --> AM4["3. Firecrawl<br/>solo verifica Prime<br/>su 2-3 finalisti"]
+    VI["VINTED<br/>solo Nuovo con cartellino,<br/>Nuovo senza cartellino, Ottimo"] --> VI1["Ripiego 1. Browser<br/>se collegato"] --> VI2["Ripiego 2. WebFetch, Jina, Parallel<br/>catalogo letto una volta<br/>annunci aperti solo per i migliori N"]
+  end
+  subgraph SC["Script Python, 0 crediti, lanciati dal principale"]
+    direction TB
+    OV["OVS<br/>ovs.py cerca<br/>0 crediti, colori non filtrati"]
+    VN["VINTED<br/>vinted.py cerca<br/>0 crediti, senza login<br/>1 scheda al secondo<br/>solo condizioni ammesse"]
+    ER["ERRORE 403, 429 o anti-robot:<br/>negozio chiuso con esito errore,<br/>nessun altro tentativo"]
+    SR["SPADA ROMA<br/>spadaroma.py<br/>0 crediti, solo uomo"]
+    DG["DOPPELGANGER<br/>doppelganger.py<br/>0 crediti, solo uomo"]
+    SF["Altro errore dello script<br/>o mancano Bash o python3:<br/>torna al sub-agente con la skill"]
+    OV --> SF
+    VN --> SF
+    OV --> ER
+    VN --> ER
+    SR --> SF
+    DG --> SF
+  end
