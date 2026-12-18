@@ -48,8 +48,8 @@ def primo(pattern, s):
 
 
 def blocco_id(s, ident, n):
-    k = s.find(f'id="{ident}"')
-    return s[s.rfind("<", 0, k):k + n] if k >= 0 else ""
+    """Lo stesso id puo' comparire due volte (segnaposto e contenuto): si uniscono."""
+    return " ¦ ".join(s[s.rfind("<", 0, m.start()):m.start() + n] for m in re.finditer(f'id="{ident}"', s))
 
 
 def asin_organici(page):
@@ -80,7 +80,7 @@ def scheda(page):
         return None
     fatti = " ".join(blocco_id(page, i, 7000) for i in (
         "productFactsDesktopExpander", "productFactsDesktop_feature_div", "productOverview_feature_div",
-        "detailBullets_feature_div", "prodDetails", "feature-bullets"))
+        "detailBullets_feature_div", "prodDetails", "feature-bullets", "features_and_specs"))
     fatti = testo(re.sub(r"</(li|tr|div|h\d|p|ul|table)>", " ¦ ", fatti))  # fine di riga = fine del valore
     FINE = (r"(?= ?¦| Istruzioni | Tipo di | Paese | Informazioni | Lunghezza | Collo |Vestibilit| Manic| Polsini | Stile | Chiusura "
             r"| Cura del | Materiale | Numero | Visualizza |$)")
@@ -96,7 +96,7 @@ def scheda(page):
     vend = primo(r'offer-display-feature-text-message[^>]*>([^<]+)<', blocco_id(page, "merchantInfoFeature_feature_div", 2500))
     return {"nome": nome, "prezzo": prezzo, "listino": "",
             "composizione": campo("Composizione materiale", "Composizione del tessuto", "Composizione"),
-            "collo": campo("Tipo di collo", "Collo :", "Still?e del colletto", "Tipo di scollo"), "vestibilita": campo("Tipo di vestibilità", "Vestibilità"),
+            "collo": campo("Tipo di collo", "Collo :", "Still?e del colletto", "Tipo di scollo", "Stile del collo"), "vestibilita": campo("Tipo di vestibilità", "Tipo di forma", "Vestibilità"),
             "chiusura": campo("Tipo di chiusura"), "taglie": taglie(page),
             "colore": primo(r'id="inline-twister-expanded-dimension-text-color_name"[^>]*>([^<]+)<', page),
             "venditore": vend, "voto": primo(r'id="acrPopover"[^>]*title="([\d,]+) su', page),
@@ -183,6 +183,9 @@ def autotest():
     assert s["voto"] == "4,3" and s["recensioni"] == "1.370" and s["immagine"].endswith("a.jpg")
     assert scheda("<html></html>") is None
     card = lambda a, cls: f'<div data-asin="{a}" data-component-type="s-search-result" class="{cls}"><h2><span>t</span></h2></div>'
+    hl = '<span id="productTitle">m</span><div id="features_and_specs"><div><span>Stile del collo</span></div><div><span>Scollo rotondo</span></div><div><span>Tipo di forma</span></div><div><span>Slim fit</span></div></div>'
+    hl = hl.replace('<div id="features_and_specs">', '<div id="features_and_specs"></div>' + "x" * 8000 + '<div id="features_and_specs">')
+    assert scheda(hl)["collo"] == "Scollo rotondo" and scheda(hl)["vestibilita"] == "Slim fit"
     assert asin_organici(card("B000000001", "AdHolder") + card("B000000002", "x") + card("B000000002", "x")) == ["B000000002"]
     assert bloccata("... validateCaptcha ...") and not bloccata(page)
     assert bloccata('<script>triggerInterstitialChallenge(); "bm-verify"</script>')
