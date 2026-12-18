@@ -1,6 +1,6 @@
 # Diagrammi di flusso di cerca-abbigliamento
 
-Si riferiscono alla versione **v0.27** del plugin.
+Si riferiscono alla versione **v0.28** (aggiornato solo il diagramma 4; il file HTML è ancora v0.27) del plugin.
 
 - `cerca-abbigliamento-diagramma.html`: i quattro diagrammi in una pagina. GitHub ne mostra solo il codice: scaricala e aprila nel browser.
 - `1-richiesta-e-domande.mmd`: dalla richiesta al lancio delle ricerche.
