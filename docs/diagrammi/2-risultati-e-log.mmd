@@ -1,0 +1,36 @@
+flowchart TD
+  M0(["Il negozio ha finito di leggere"]) --> M["Ogni negozio ha scritto:<br/>candidati in ricerca/negozio.jsonl<br/>contatori nella cartella temporanea"]
+  M --> N["Esito per negozio:<br/>ok, nessun risultato, saltato, errore<br/>contatori.py somma"]
+
+  N --> O{"Modalità di output"}
+
+  subgraph GREZ["Uso nel consulente: output grezzo"]
+    O -- "grezzo" --> P["filtra_candidati.py applica i veti oggettivi:<br/>fibre non naturali oltre 20% (anche acrilica), budget,<br/>slim, taglia non disponibile, stato Vinted<br/>assegna un ID a ogni candidato → candidati.json"]
+    P --> Q["Claude valuta i sopravvissuti:<br/>colore reale, fit, taglia sulle misure,<br/>voto /10 con motivo e rischi"]
+    Q --> R{"Voto 7 o più?"}
+    R -- "Sì" --> S["Scrive dati.json<br/>build_proposte.py → proposte/articolo.html<br/>pagina locale con foto incorporate"]
+    R -- "Nessuno" --> R1["Lo dice in apertura<br/>e propone quale filtro allargare"]
+  end
+
+  subgraph TAB["Uso diretto del plugin: output tabella"]
+    O -- "tabella" --> T["PASSO 5 - Unisce, scarta, toglie doppioni<br/>voto base 0-10 a ogni candidato:<br/>solo qualità oggettiva, senza gradimento"]
+    T --> U{"Voto base 7 o più?"}
+    U -- "Sì" --> V["Tabella di tutti i prodotti con voto base 7 o più<br/>nessun tetto di numero<br/>ordine: voto, poi prezzo<br/>Maglioni: bonus e malus con motivo<br/>(gradimento, abbinamento, complementarietà<br/>letti dal guardaroba a runtime, solo in locale)<br/>ordine = somma, colonna totale<br/>+ Miglior scelta + esito per negozio + criteri usati"]
+    U -- "Nessuno" --> U1["Mostra i migliori, al massimo 5,<br/>con avviso 'Nessun capo raggiunge il voto 7'"]
+  end
+
+  S --> W
+  R1 --> W
+  V --> W
+  U1 --> W
+  W["PASSO 8 - A fine ricerca, insieme alla tabella,<br/>chiede: Vuoi che elabori il log file?"]
+  W --> Y{"Risposta"}
+  Y -- "No" --> Y1["Nessun file di log"] --> Z
+  Y -- "Sì, o lo chiede dopo" --> X{"Connettore OneDrive<br/>disponibile?"}
+  X -- "Sì" --> X1["Crea 2.LogFileRicerche/<br/>yyyymmdd_hhmm_titolo-della-ricerca.md<br/>ora Europe/Rome, se esiste: _2, _3<br/>mai valori di taglia e budget"]
+  X -- "No o errore" --> X2{"Esiste<br/>~/.claude/hooks/log-ricerca.sh?"}
+  X2 -- "Sì" --> X3["Log locale di ripiego"]
+  X2 -- "No" --> X4["Scrive 'log non scritto (motivo)'<br/>senza bloccare né ripetere la ricerca"]
+  X1 --> Z(["Fine"])
+  X3 --> Z
+  X4 --> Z
