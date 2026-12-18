@@ -1,4 +1,4 @@
-# Maglioni: esclusioni con conferma obbligatoria
+# Maglioni: esclusioni e guardaroba, con conferma obbligatoria
 
 Si legge solo quando il tipo di capo è un maglione (maglione, pullover, maglia in maglieria, sinonimi). I cardigan non rientrano.
 
@@ -24,3 +24,10 @@ Per gli script (`--escludi`, regex tra apici singoli, in minuscolo) unisci con `
 - lupetto: `lupetto|dolcevita|collo alto|mock ?neck|turtle ?neck`
 
 Negli scarti dei contatori contali sotto `altro`.
+
+## Guardaroba: complementarietà e abbinamento
+Due principi in più per i maglioni, anch'essi da confermare nella stessa domanda di conferma (come due voci a parte: "Complementarietà con il guardaroba" e "Abbinamento con il guardaroba"; l'utente può tenerli o toglierli, come le tre esclusioni).
+1. **Complementarietà:** evitare le tipologie di maglione che l'utente ha già (tipo di maglieria, collo, chiusura, trama, colore). Non è una regola dei sub-agenti: la applica il principale al passo 5. Un candidato troppo simile a un maglione già posseduto si scarta, o scende sotto il 7 con motivo scritto, e si dice quale capo del guardaroba lo duplica.
+2. **Abbinamento:** nel voto del passo 5 un maglione che si abbina facilmente a più capi già presenti (colore e stile coerenti con pantaloni, camicie, giacche del guardaroba) prende un voto più alto, un maglione che non si abbina con niente più basso. Nei risultati scrivi con quali capi si abbina.
+
+**Dati del guardaroba.** Servono l'elenco dei capi e i loro colori. Se l'utente non ha indicato dove sta, chiedilo una volta (file o cartella). Leggilo solo in locale; mai scriverne il contenuto nel repo, in un'issue, in una PR o in messaggi a servizi esterni. Se non è disponibile o è vuoto, dillo, non applicare i due principi e non inventare capi: la ricerca prosegue con le sole esclusioni confermate.
