@@ -34,7 +34,7 @@ Composizione assente: tieni il capo e marca `da verificare`.
 
 Altrimenti mostra tre domande a scelta multipla (max 4 voci ciascuna) nello stesso giro, titolo "In quali negozi cerco? (1 di 3)", "(2 di 3)" e "(3 di 3)", con il testo "Seleziona i negozi. Nessuna selezione in tutte = tutti.":
 - 1: Zara (consigliato; uomo/donna); Zalando (consigliato; taglie spesso non verificabili); OVS (consigliato).
-- 2: Spada Roma (consigliato; solo uomo, elegante); Dan John (solo uomo; solo Firecrawl); Doppelganger (solo uomo).
+- 2: Spada Roma (consigliato; solo uomo, elegante); Dan John (solo uomo); Doppelganger (solo uomo).
 - 3: Vinted (consigliato; usato, solo Ottimo o meglio, lento; funziona anche senza browser); Decathlon (sport/outdoor); Amazon (solo Prime, molti crediti).
 
 Senza menu: elenco numerato, accetta "1, 3 e 5" o "tutti". Nessuna selezione o "tutti", scelto dall'utente = tutti i negozi del passo 3, esclusi quelli non pertinenti al genere (Doppelganger, Spada Roma e Dan John se donna). Il browser non collegato non esclude nessun negozio: Vinted e Amazon passano alla lettura di pagine web (WebFetch, Jina), come da loro skill. Un negozio non scelto non si lancia.
@@ -54,8 +54,8 @@ Con le opzioni 3 o 4, prima del secondo menu leggi `${CLAUDE_SKILL_DIR}/referenc
 ## 3. Ricerche in parallelo
 **Principale.** Delega ogni lettura ai sub-agenti e giudica le righe che riceve (eccezione: "Senza sub-agenti").
 
-Un sub-agente per negozio scelto, tutti nello stesso turno, **tranne Spada Roma, Doppelganger, OVS, Vinted, Zalando e Amazon (solo abbigliamento)**, che il principale lancia direttamente con lo script (vedi "Senza sub-agente: script"). Ognuno usa la skill del suo negozio:
-`decathlon`, `danjohn` (solo uomo), `zalando` con lo script, `zara`, `vinted` con lo script (ripiego: browser se collegato, altrimenti WebFetch o Jina), `amazon` (modalità abbigliamento per capi, scarpe e cappelli; modalità prodotto generico per ogni altro articolo); `spadaroma` e `doppelganger` (solo uomo) con lo script, come `ovs`.
+Un sub-agente per negozio scelto, tutti nello stesso turno, **tranne Spada Roma, Doppelganger, OVS, Vinted, Zalando, Dan John e Amazon (solo abbigliamento)**, che il principale lancia direttamente con lo script (vedi "Senza sub-agente: script"). Ognuno usa la skill del suo negozio:
+`decathlon`, `danjohn` (solo uomo) con lo script, `zalando` con lo script, `zara`, `vinted` con lo script (ripiego: browser se collegato, altrimenti WebFetch o Jina), `amazon` (modalità abbigliamento per capi, scarpe e cappelli; modalità prodotto generico per ogni altro articolo); `spadaroma` e `doppelganger` (solo uomo) con lo script, come `ovs`.
 
 Un negozio senza risultati o in errore non ferma gli altri. Un negozio escluso o già certamente indisponibile non si lancia: scrivi `saltato` con il motivo. Se l'indisponibilità non è certa, prova.
 
@@ -63,7 +63,7 @@ Un negozio senza risultati o in errore non ferma gli altri. Un negozio escluso o
 Prima di lanciare un sub-agente guarda tra i tuoi strumenti (nessuna chiamata di rete) se il negozio ha almeno un livello di lettura utilizzabile. Se nessun livello è utilizzabile, scrivi `saltato: <motivo>` e non lanciarlo (un sub-agente parte con un costo fisso alto, inutile se non può leggere nulla):
 - **Zara**: connettore Zara (`zara_search`) oppure Parallel, WebFetch o Firecrawl.
 - **Zalando, OVS, Decathlon, Amazon senza browser**: almeno uno tra WebFetch, Parallel, Firecrawl.
-- **Dan John**: Firecrawl.
+- **Dan John** (solo come ripiego dello script): Firecrawl.
 - **Amazon e Vinted con browser**: se il browser non si apre o non è collegato, non è un motivo per saltare: passano alla lettura di pagine web.
 Un livello presente ma che poi fallisce non si sa in anticipo: in quel caso si prova, come da "Quando fermarsi".
 
@@ -106,7 +106,7 @@ Un livello di lettura che fallisce (403, 503, pagina vuota, strumento assente, b
 
 ### Per negozio
 - **Taglia.** Su Vinted è un filtro nella ricerca (principale e alternativa insieme): gli annunci sono già nella taglia, non si controlla annuncio per annuncio. Negli altri negozi la disponibilità si riporta solo dove costa poco o niente (vedi "Fonti"): altrimenti "non verificata".
-- **Dan John.** Solo Firecrawl con `location: {country: "IT"}` (senza, il sito reindirizza al negozio USA); l'accesso diretto è bloccato da un controllo anti-robot. Se compare il controllo anti-robot, `errore`: non provare vie alternative. La lettura delle schede (`.js`) si fa solo per i migliori N; per gli altri composizione `da verificare` e taglia "non verificata".
+- **Dan John.** Prima lo script (vedi sotto); nel ripiego Firecrawl con `location: {country: "IT"}` (senza, il sito reindirizza al negozio USA); l'accesso diretto è bloccato da un controllo anti-robot. Se compare il controllo anti-robot, `errore`: non provare vie alternative. La lettura delle schede (`.js`) si fa solo per i migliori N; per gli altri composizione `da verificare` e taglia "non verificata".
 - **Vinted.** Parte dopo gli altri; pausa tra un annuncio e l'altro; gli annunci si aprono solo per i migliori N; gli altri si leggono dal catalogo.
 - **Amazon.** Firecrawl solo per verificare Prime sui migliori N; alla prima verifica fallita, fail-fast.
 - **OVS, Zalando e Decathlon.** Taglie non verificate con Firecrawl: scrivi "non verificata".
@@ -121,12 +121,13 @@ Prima di lanciare, scegli la cartella `<tmp>/cerca-abbigliamento-<yyyymmdd-hhmm>
 `python3 -I "${CLAUDE_SKILL_DIR}/scripts/contatori.py" scrivi <cartella> <negozio> esito=ok risultati=6 via=Jina chiamate=14 crediti=0 letti=20 idonei=8 slim=2 fibre=3 polo=0 taglia=1 budget=0 colore=6 altro=0 pagine=2 stop=K errore=- ripieghi='Jina:403>Parallel:ok' letto=40000`
 Numeri interi, `-` se ignoti; `letto` = caratteri letti a occhio, arrotondati a 5.000; `ripieghi` = livelli provati in ordine con l'esito di ciascuno (`ok` o codice). Lo script rifiuta chiavi o valori non validi: il sub-agente non scrive altro formato. Passa il percorso assoluto dello script (come `${CLAUDE_SKILL_DIR}` per il sub-agente). Senza Bash il sub-agente chiude con le stesse chiavi in una riga di chat, come prima. Il sub-agente non riporta in chat chiamate né scarti: solo i candidati.
 
-### Senza sub-agente: script (Spada Roma, Doppelganger, OVS, Vinted, Zalando e Amazon)
+### Senza sub-agente: script (Spada Roma, Doppelganger, OVS, Vinted, Zalando, Dan John e Amazon)
 Con Bash e `python3`, il principale legge il negozio direttamente, senza sub-agente: costo nullo di contesto fisso, 0 crediti.
 - **Spada Roma:** `python3 -I "${CLAUDE_SKILL_DIR}/../spadaroma/scripts/spadaroma.py" --tipo '<regex>' --colori <palette> --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>` (tipo ed esclusioni tra apici singoli, mai testo preso dalle pagine).
 - **OVS:** `python3 -I "${CLAUDE_SKILL_DIR}/../ovs/scripts/ovs.py" cerca --query '<termine>' [--query '<sinonimo>'] --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>`. Come Doppelganger: colori non filtrati per palette; metti in `--escludi` anche il genere opposto. Con `ERRORE` 403/429 il negozio si chiude con esito `errore`; con altri errori passa al sub-agente `ovs`.
 - **Vinted:** `python3 -I "${CLAUDE_SKILL_DIR}/../vinted/scripts/vinted.py" cerca --query '<termine>' --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>`. Legge una scheda al secondo. Colori non filtrati per palette. Con `ERRORE` 403, 429 o anti-robot il negozio si chiude con esito `errore`, senza altri tentativi; con altri errori passa al sub-agente `vinted`.
 - **Zalando:** `python3 -I "${CLAUDE_SKILL_DIR}/../zalando/scripts/zalando.py" cerca --query '<termine>' [--query '<sinonimo>'] --taglia <T> --budget <B> [--genere donna] --escludi '<regex>' --limite <K> --contatori <cartella>`. Taglie verificate. Colori non filtrati per palette. Uscita 3: tieni le righe e fai leggere al sub-agente `zalando` solo le schede di `INCOMPLETI`. `ERRORE: Zalando:` (403 o CAPTCHA del negozio): esito `errore`; altri errori (`Jina:`, formato): sub-agente `zalando`.
+- **Dan John:** `python3 -I "${CLAUDE_SKILL_DIR}/../danjohn/scripts/danjohn.py" cerca --query '<tipo e tessuto>' [--query '<sinonimo>'] --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>`. Solo uomo. Taglie verificate. Tipo di capo e colori non filtrati: lo fai tu. Uscita 3: tieni le righe e fai leggere al sub-agente `danjohn` solo le schede di `INCOMPLETI`. `ERRORE: Dan John:` (403, 429 o anti-robot): esito `errore`, senza rilanci; altri errori (`Jina:`, formato): sub-agente `danjohn` con Firecrawl.
 - **Amazon (abbigliamento):** `python3 -I "${CLAUDE_SKILL_DIR}/../amazon/scripts/amazon.py" cerca --query '<termine>' [--query '<sinonimo>'] --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>`. Prime non è verificato; taglie del solo colore mostrato. Uscita 3: come Zalando. Uscita 2: non rilanciare, lancia il sub-agente `amazon` con la sua riserva e scrivi nell'esito che lo script è stato bloccato.
 - **Doppelganger:** `python3 -I "${CLAUDE_SKILL_DIR}/../doppelganger/scripts/doppelganger.py" cerca --query '<termine>' [--query '<sinonimo>'] --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>`. Elenca i colori disponibili in taglia, non li filtra: lo fai tu confrontandoli con la palette (colore non in palette = scarto `colore`; correggi i contatori `idonei`/`colore` nell'esito, il file non si riscrive).
 Le righe stampate sono i candidati del passo 4 (completa i campi mancanti con "-"; le colonne extra di Zalando e Amazon sono collo, venditore, voto, recensioni). Per i migliori N dove composizione o taglia sono `da verificare` apri la scheda con la skill del negozio. Se lo script stampa `ERRORE`, se mancano Bash o `python3`, o se il percorso non si trova: lancia il sub-agente come per gli altri negozi, con la skill del negozio. Filtri ed esclusioni non cambiano: gli script applicano le stesse regole (slim, fibre, polo in maglia, budget, taglia).
