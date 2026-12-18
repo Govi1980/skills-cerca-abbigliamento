@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+"""Scrive il log di UNA ricerca in un solo file .md, leggendo le trascrizioni di Claude Code
+(sessione principale e sub-agenti) e i contatori dei negozi. Il modello NON scrive il log a mano.
+Solo libreria standard, nessuna rete.
+
+Uso:
+  log-ricerca.py --titolo "maglione-blu" --da 2026-12-18T14:30:00Z --contatori CARTELLA \
+      [--param capo=maglione] [--param genere=uomo] [--param negozi=Zara,OVS] [--param colori='2 - blu, navy'] \
+      [--param esclusioni=...] [--param specifiche=si|no] [--param taglia=si|no] [--param budget=si|no] \
+      [--risultati N] [--sequenziale] [--dest CARTELLA] [--dir ~/.claude/projects]
+
+Cartella di destinazione, in ordine: --dest; OneDrive 7.Claude/3.GuardaRoba/2.LogFileRicerche; ripiego
+7.Claude/3.GuardaRoba/1.ConsulenteImmagine/ricerca; ultimo ripiego ~/cerca-abbigliamento-log.
+Nome: yyyymmdd_hhmm_titolo.md (ora Europe/Rome dell'inizio ricerca); mai sovrascrive (_2, _3, ...).
+Stampa una riga: `LOG: <percorso>` (cartella normale) oppure `LOG ripiego: <percorso> (<motivo>)`,
+oppure `LOG non scritto: <motivo>` (uscita 2). Taglia e budget non compaiono mai (solo "impostato").
+"""
+import argparse, glob, importlib.util, io, json, os, re, sys
+from contextlib import redirect_stdout
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+QUI = Path(__file__).resolve().parent
+RADICE_ONEDRIVE = "7.Claude/3.GuardaRoba"
+NEGOZI = {"spadaroma": "Spada Roma", "danjohn": "Dan John", "doppelganger": "Doppelganger", "decathlon": "Decathlon",
+          "zalando": "Zalando", "amazon": "Amazon", "vinted": "Vinted", "zara": "Zara", "ovs": "OVS"}
+SCRIPT = re.compile(r"\b(spadaroma|ovs|vinted|zalando|danjohn|amazon|doppelganger)\.py\b")
+RIDOTTI = (re.compile(r"(--(?:taglia|budget)[ =])\S+"), re.compile(r"\b((?:price_to|price_from|size_ids?(?:\[\])?|size|taglia|budget)=)[^&\s\"']+"))
+CHIAVI_PARAM = ("capo", "genere", "negozi", "colori", "esclusioni", "specifiche", "taglia", "budget")
+
+
+def carica(nome):
+    spec = importlib.util.spec_from_file_location(nome.replace("-", "_"), QUI / f"{nome}.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def ridotto(t, n=160):
+    t = " ".join(str(t).split())
+    for rx in RIDOTTI:
+        t = rx.sub(lambda m: m.group(1) + "<impostato>", t)
+    return (t[: n - 1] + "…" if len(t) > n else t).replace("|", "/")
+
+
+def ora(s):
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def roma(dt):
+    try:
+        from zoneinfo import ZoneInfo
+        return dt.astimezone(ZoneInfo("Europe/Rome"))
+    except Exception:
+        return dt.astimezone(timezone(timedelta(hours=1)))
+
+
+def testo_risultato(c):
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return " ".join(b.get("text", "") for b in c if isinstance(b, dict))
+    return ""
+
+
+def esito_azione(res):
+    """(testo breve, errore?) da un tool_result."""
+    if res is None:
+        return "risultato non registrato", False
+    t, err = testo_risultato(res.get("content")), bool(res.get("is_error"))
+    for rx in (r"ERRORE:[^\n]{0,100}", r"ESITO:[^\n]{0,100}"):
+        m = re.search(rx, t)
+        if m:
+            return ridotto(m.group(0), 110), err or m.group(0).startswith("ERRORE")
+    m = re.search(r"\b(403|429|503|CAPTCHA|captcha)\b", t) if (err or len(t) < 600) else None
+    if err:
+        return "errore: " + ridotto(t, 90), True
+    if m:
+        return f"{m.group(1)} nel risultato ({len(t)} car.)", True
+    return f"ok ({len(t)} car.)", False
+
+
+def bersaglio(nome, i):
+    if nome == "Bash":
+        return ridotto(i.get("command", ""))
+    if nome == "Skill":
+        return ridotto(i.get("skill", ""))
+    if nome in ("Agent", "Task"):
+        return ridotto(f"{i.get('subagent_type', '-')}: {i.get('description', '')}")
+    for k in ("url", "query", "queries", "search_queries", "urls", "file_path", "path", "command"):
+        if i.get(k):
+            return ridotto(i[k] if not isinstance(i[k], list) else ", ".join(map(str, i[k])))
+    for v in i.values():
+        if isinstance(v, str) and v:
+            return ridotto(v, 100)
+    return "-"
+
+
+def negozio_da(nome, i, primo):
+    if nome == "Bash":
+        m = SCRIPT.search(i.get("command", ""))
+        if m:
+            return m.group(1)
+    return primo
+
+
+def analizza(path, da):
+    """Azioni in ordine, skill, sub-agenti lanciati, negozio dedotto dal primo prompt."""
+    usi, ris, primo, azioni = {}, {}, "", []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for riga in f:
+                try:
+                    e = json.loads(riga)
+                except ValueError:
+                    continue
+                m = e.get("message") if isinstance(e, dict) else None
+                if not isinstance(m, dict):
+                    continue
+                c = m.get("content")
+                if not primo and e.get("type") == "user":
+                    primo = (c if isinstance(c, str) else testo_risultato(c))[:4000].lower()
+                if da and str(e.get("timestamp", "")) < da:
+                    continue
+                if not isinstance(c, list):
+                    continue
+                for b in c:
+                    if not isinstance(b, dict):
+                        continue
+                    if b.get("type") == "tool_use":
+                        usi[b.get("id")] = (e.get("timestamp"), b.get("name", "?"), b.get("input") or {})
+                        azioni.append(b.get("id"))
+                    elif b.get("type") == "tool_result":
+                        ris[b.get("tool_use_id")] = b
+    except OSError:
+        pass
+    neg = next((k for k, rx in (("spadaroma", r"spada\s*roma"), ("danjohn", r"dan\s*john"), ("doppelganger", r"doppelganger"),
+                                ("decathlon", r"decathlon"), ("zalando", r"zalando"), ("amazon", r"amazon"),
+                                ("vinted", r"vinted"), ("zara", r"\bzara\b"), ("ovs", r"\bovs\b")) if re.search(rx, primo)), "-")
+    righe = []
+    for uid in azioni:
+        t, nome, i = usi[uid]
+        esito, err = esito_azione(ris.get(uid))
+        righe.append(dict(t=ora(t), nome=nome, i=i, bers=bersaglio(nome, i), esito=esito, err=err,
+                          neg=negozio_da(nome, i, neg)))
+    return righe, neg
+
+
+def cartella_destinazione(dest):
+    """(cartella, ripiego o None). Mai solleva: l'ultimo ripiego e' sotto la home."""
+    if dest:
+        return Path(dest).expanduser(), None
+    home = Path.home()
+    radici = sorted(glob.glob(str(home / "Library/CloudStorage/OneDrive*"))) + sorted(glob.glob(str(home / "OneDrive*")))
+    for r in radici:
+        gr = Path(r) / RADICE_ONEDRIVE
+        if (Path(r) / "7.Claude").is_dir() or gr.is_dir():
+            return gr / "2.LogFileRicerche", None
+    for r in radici:
+        ci = Path(r) / RADICE_ONEDRIVE / "1.ConsulenteImmagine"
+        if ci.is_dir():
+            return ci / "ricerca", "cartella log OneDrive non raggiungibile"
+    return home / "cerca-abbigliamento-log", "OneDrive non raggiungibile"
+
+
+def scrivi_nuovo(cartella, nome, contenuto):
+    cartella.mkdir(parents=True, exist_ok=True)
+    base, n = nome[:-3], 1
+    while True:
+        p = cartella / (nome if n == 1 else f"{base}_{n}.md")
+        try:
+            with open(p, "x", encoding="utf-8") as f:
+                f.write(contenuto)
+            return p
+        except FileExistsError:
+            n += 1
+
+
+def tab(intest, righe):
+    if not righe:
+        return "nessuna"
+    return "\n".join(["| " + " | ".join(intest) + " |", "|" + "---|" * len(intest)] + righe)
+
+
+def principale(a):
+    da = a.da
+    cont = carica("contatori")
+    tok = carica("token-sessione")
+    radice = Path(a.dir).expanduser()
+    sessioni = sorted(radice.glob("*/*.jsonl"), key=lambda x: x.stat().st_mtime) if radice.is_dir() else []
+    inizio = ora(da) if da else None
+    avvisi = []
+
+    # --- versione plugin
+    versione = "sconosciuta"
+    try:
+        versione = json.loads((QUI.parents[2] / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")).get("version", versione)
+    except (OSError, ValueError, IndexError):
+        pass
+
+    # --- trascrizioni
+    voci, lanciati = [], []
+    if sessioni:
+        s = sessioni[-1]
+        azp, _ = analizza(s, da)
+        voci.append(("principale", "-", s, azp, tok.leggi(s, da)))
+        for f in sorted((s.parent / s.stem).glob("**/*.jsonl")):
+            az, neg = analizza(f, da)
+            v = tok.leggi(f, da)
+            if v["n"]:
+                voci.append((f"agente {f.stem}", neg, f, az, v))
+        lanciati = [(r["i"].get("subagent_type", "-"), r["i"].get("description", ""), r["t"]) for r in azp if r["nome"] in ("Agent", "Task")]
+    else:
+        avvisi.append("trascrizioni di Claude Code non trovate: log senza azioni e senza token misurati")
+
+    # --- parametri
+    par = {}
+    for p in a.param:
+        k, _, v = p.partition("=")
+        if k in CHIAVI_PARAM:
+            par[k] = "impostata" if k in ("taglia", "budget") and v.lower() not in ("no", "-", "") else ridotto(v, 200) if k not in ("taglia", "budget") else "non impostata"
+    scelti = [re.sub(r"[^a-z0-9]", "", x.lower()) for x in re.split(r"[,;]", par.get("negozi", "")) if x.strip()]
+
+    # --- contatori
+    dati, buf = {}, io.StringIO()
+    if a.contatori and os.path.isdir(a.contatori):
+        dati, _ = cont.leggi(a.contatori)
+        with redirect_stdout(buf):
+            cont.somma(a.contatori, True)
+    out = buf.getvalue().splitlines()
+
+    def blocco(da_, a_):
+        if da_ not in out:
+            return []
+        r = out[out.index(da_) + 1:]
+        if a_ in r:
+            r = r[: r.index(a_)]
+        return [x for x in r if x.startswith("|") or x == "nessuno"]
+
+    ops = blocco("OPERAZIONI", "RIPIEGHI")
+    rip = [x for x in out[out.index("RIPIEGHI") + 1:] if x.startswith("|") or x == "nessuno"] if "RIPIEGHI" in out else []
+    tot = next((x for x in out if x.startswith("TOTALE")), "")
+
+    # --- sezioni
+    L = []
+    nome_t = roma(inizio).strftime("%Y-%m-%d %H:%M") if inizio else "ora sconosciuta"
+    L += [f"# Ricerca {a.titolo} – {nome_t}", "", "## Plugin", f"- versione: {versione}", ""]
+    L += ["## Parametri"] + [f"- {k}: {par.get(k, 'non indicato')}" for k in CHIAVI_PARAM] + [""]
+
+    modelli_p = ",".join(sorted(voci[0][4]["mod"])) if voci else "sconosciuto"
+    modelli_a = sorted({m for v in voci[1:] for m in v[4]["mod"]})
+    skills = {}
+    mcp = {}
+    for _, _, _, az, _ in voci:
+        for r in az:
+            if r["nome"] == "Skill":
+                skills[r["bers"]] = skills.get(r["bers"], 0) + 1
+            elif r["nome"].startswith("mcp__"):
+                srv = r["nome"].split("__")[1]
+                mcp[srv] = mcp.get(srv, 0) + 1
+    L += ["## Modelli, skill e sub-agenti",
+          f"- modello principale: {modelli_p or 'sconosciuto'}",
+          f"- modelli dei sub-agenti: {', '.join(modelli_a) or ('nessun sub-agente' if len(voci) <= 1 else 'sconosciuti')}",
+          f"- skill invocate: {', '.join(f'{k} ×{v}' for k, v in sorted(skills.items())) or 'nessuna registrata'}",
+          f"- connettori/plugin usati (chiamate): {', '.join(f'{k} ×{v}' for k, v in sorted(mcp.items())) or 'nessuno'}",
+          f"- sub-agenti lanciati: {len(lanciati)}" + ("" if a.sequenziale or lanciati else " (nessuno)") + (" (ricerca sequenziale, senza sub-agenti)" if a.sequenziale else ""), ""]
+    for tipo, desc, t in lanciati:
+        L.append(f"  - {tipo}: {ridotto(desc, 100)}")
+    L += ["", "## Operazioni", tab(["negozio", "via di lettura", "letti", "idonei", "scarti (slim/fibre/polo/taglia/budget/colore/altro)", "pagine", "stop", "chiamate", "crediti Firecrawl", "durata (s)", "errore", "letto (car., stima)", "esito"], ops) if ops else "non disponibile: nessun file contatori", ""]
+    if tot:
+        L += [f"- {tot}", ""]
+    L += ["## Ripieghi", tab(["negozio", "ordine", "livello/strumento", "esito"], [x for x in rip if x.startswith("|")]) if any(x.startswith("|") for x in rip) else "nessuno", ""]
+
+    # --- controlli per negozio scelto
+    ctrl = []
+    for k, nome_n in NEGOZI.items():
+        if k not in scelti:
+            continue
+        d = dati.get(k)
+        chiamate = sum(1 for _, neg, _, az, _ in voci for r in az if r["neg"] == k and r["nome"] not in ("Agent", "Task")) + 0
+        if d is None:
+            nota = ("file contatori assente: lo script non ha scritto in questa cartella o il sub-agente non ha chiuso con i contatori"
+                    if chiamate else "file contatori assente e nessuna azione registrata: negozio non lanciato o trascrizione non trovata")
+            ctrl.append(f"| {nome_n} | MANCANTE | - | - | {chiamate} | {nota} |")
+        else:
+            ctrl.append(f"| {nome_n} | presente | {d.get('idonei', '-')} | {d.get('altro', '-')} | {chiamate} | idonei = capi del tipo giusto; i capi di tipo sbagliato sono in scarti `altro`, non negli idonei |")
+    L += ["## Controlli per negozio", tab(["negozio", "file contatori", "idonei", "scarti altro (tipo sbagliato e simili)", "azioni nelle trascrizioni", "nota"], ctrl) if ctrl else "negozi scelti non indicati", ""]
+
+    # --- azioni
+    L += ["## Azioni"]
+    if not voci:
+        L += ["non disponibile", ""]
+    for nome_v, neg, _, az, v in voci:
+        L += [f"### {nome_v}" + (f" (negozio {NEGOZI.get(neg, neg)})" if neg != "-" else ""), ""]
+        righe = []
+        for n, r in enumerate(az, 1):
+            t = roma(r["t"]).strftime("%H:%M:%S") if r["t"] else "-"
+            righe.append(f"| {n} | {t} | {r['nome']} | {r['bers']} | {'ERRORE: ' if r['err'] and not r['esito'].startswith(('errore', 'ERRORE')) else ''}{r['esito']} |")
+        L += [tab(["#", "ora", "strumento", "bersaglio", "esito"], righe), ""]
+
+    # --- consumo
+    L += ["## Consumo"]
+    if voci:
+        righe, T = [], {"i": 0, "o": 0, "cw": 0, "cr": 0}
+        for nome_v, neg, _, _, v in voci:
+            t = v["tot"]
+            T["i"] += t["input_tokens"]; T["o"] += t["output_tokens"]; T["cw"] += t["cache_creation_input_tokens"]; T["cr"] += t["cache_read_input_tokens"]
+            righe.append(f"| {nome_v}{' / ' + NEGOZI.get(neg, neg) if neg != '-' else ''} | {t['input_tokens']} | {t['output_tokens']} | {t['cache_creation_input_tokens']} | {t['cache_read_input_tokens']} | {v['n']} | {v['dur']} | {','.join(sorted(v['mod'])) or '-'} | misurato (trascrizione) |")
+        righe.append(f"| **TOTALE** | {T['i']} | {T['o']} | {T['cw']} | {T['cr']} | {sum(v[4]['n'] for v in voci)} | - | - | misurato (trascrizione) |")
+        L += [tab(["voce", "token in", "token out", "cache scritta", "cache letta", "messaggi", "durata (s)", "modelli", "tipo"], righe)]
+    else:
+        L += ["non disponibile (trascrizioni assenti)"]
+    L += ["", "Limiti: i token sono quelli registrati nelle trascrizioni di Claude Code; non coincidono con l'uso mostrato su claude.ai e non includono il costo delle istruzioni di sistema ripetute dalla piattaforma se non registrato. Confronta ricerche tra loro, non con la pagina di utilizzo.", ""]
+
+    # --- totali
+    L += ["## Totali"]
+    if a.risultati is not None:
+        L.append(f"- risultati mostrati: {a.risultati}")
+    if voci and voci[0][4]["dur"]:
+        L.append(f"- durata sessione principale (s): {voci[0][4]['dur']}")
+    L.append(f"- sub-agenti: {'no (sequenziale)' if a.sequenziale else 'sì' if len(voci) > 1 or lanciati else 'no'}")
+    for x in avvisi:
+        L.append(f"- avviso: {x}")
+    return "\n".join(L) + "\n", inizio
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--titolo", default="")
+    ap.add_argument("--da", default="", help="inizio ricerca, ISO 8601 UTC")
+    ap.add_argument("--contatori", default="")
+    ap.add_argument("--param", action="append", default=[])
+    ap.add_argument("--risultati", type=int)
+    ap.add_argument("--sequenziale", action="store_true")
+    ap.add_argument("--dest", default="")
+    ap.add_argument("--dir", default="~/.claude/projects")
+    ap.add_argument("--autotest", action="store_true")
+    a = ap.parse_args()
+    if a.autotest:
+        return autotest()
+    if not a.titolo:
+        ap.error("--titolo obbligatorio")
+    try:
+        testo, inizio = principale(a)
+    except Exception as e:  # il log non deve mai bloccare la ricerca
+        print(f"LOG non scritto: {type(e).__name__}: {e}")
+        return 2
+    titolo = re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", a.titolo.lower().translate(str.maketrans("àèéìòù", "aeeiou")))).strip("-") or "ricerca"
+    nome = f"{roma(inizio or datetime.now(timezone.utc)).strftime('%Y%m%d_%H%M')}_{titolo}.md"
+    cartella, ripiego = cartella_destinazione(a.dest)
+    for tentativo in range(2):
+        try:
+            p = scrivi_nuovo(cartella, nome, testo)
+            print(f"LOG ripiego: {p} ({ripiego})" if ripiego else f"LOG: {p}")
+            return 0
+        except OSError as e:
+            if tentativo:
+                print(f"LOG non scritto: {e}")
+                return 2
+            cartella, ripiego = Path.home() / "cerca-abbigliamento-log", f"cartella non scrivibile ({e.__class__.__name__})"
+    return 2
+
+
+def autotest():
+    import tempfile
+    d = Path(tempfile.mkdtemp())
+    prog = d / "proj" / "p"
+    (prog / "sess" / "subagents").mkdir(parents=True)
+    ts = "2026-12-18T14:30:0%dZ"
+
+    def ev(tipo, n, content, **mm):
+        return json.dumps({"type": tipo, "timestamp": ts % n, "message": dict({"role": tipo, "content": content}, **mm)})
+    use = lambda i, nome, inp: {"type": "tool_use", "id": i, "name": nome, "input": inp}
+    res = lambda i, t, err=False: {"type": "tool_result", "tool_use_id": i, "content": t, "is_error": err}
+    u = {"input_tokens": 10, "output_tokens": 5, "cache_creation_input_tokens": 2, "cache_read_input_tokens": 7}
+    (prog / "sess.jsonl").write_text("\n".join([
+        ev("user", 1, "cerca maglione"),
+        ev("assistant", 2, [use("a", "Bash", {"command": "python3 danjohn.py cerca --query x --taglia L --budget 90 --tipo maglione"})], id="m1", model="claude-x", usage=u),
+        ev("user", 3, [res("a", "ESITO: ok, 3 risultati, via Jina")]),
+        ev("assistant", 4, [use("b", "Skill", {"skill": "cerca-abbigliamento:zara"}), use("c", "Agent", {"subagent_type": "cerca-negozio", "description": "Zara"})], id="m2", model="claude-x", usage=u)]) + "\n")
+    (prog / "sess" / "subagents" / "agent-1.jsonl").write_text("\n".join([
+        ev("user", 5, "usa la skill zara, taglia M"),
+        ev("assistant", 6, [use("d", "WebFetch", {"url": "https://zara.com/it?size=M&price_to=80"})], id="m3", model="claude-h", usage=u),
+        ev("user", 7, [res("d", "429 too many", True)])]) + "\n")
+    cdir = d / "cont"
+    cont = carica("contatori")
+    cont.scrivi_file(str(cdir), "danjohn", [("esito", "ok"), ("risultati", "3"), ("idonei", "3"), ("altro", "4")])
+    a = argparse.Namespace(titolo="maglione-blu", da="2026-12-18T14:30:00Z", contatori=str(cdir), param=["capo=maglione", "negozi=Dan John,Zara,Amazon", "taglia=L", "budget=90"],
+                           risultati=3, sequenziale=False, dest="", dir=str(d / "proj"))
+    testo, _ = principale(a)
+    assert "- taglia: impostata" in testo and "- budget: impostata" in testo
+    assert "--budget <impostato>" in testo and "price_to=<impostato>" in testo and "size=<impostato>" in testo
+    assert "| Dan John | presente | 3 | 4 |" in testo and "| Amazon | MANCANTE" in testo
+    assert "cerca-negozio" in testo and "claude-h" in testo and "TOTALE" in testo and "429" in testo
+    if os.environ.get("LOG_STAMPA"):
+        print(testo)
+    p = scrivi_nuovo(d / "out", "x.md", "a"); q = scrivi_nuovo(d / "out", "x.md", "b")
+    assert p.name == "x.md" and q.name == "x_2.md"
+    print("autotest ok")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

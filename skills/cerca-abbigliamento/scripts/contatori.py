@@ -6,7 +6,7 @@ Solo libreria standard, nessuna rete.
   contatori.py somma <cartella> [--log]                         legge tutti i .txt della cartella
 
 `somma` stampa una riga di esito per negozio (passo 7 di SKILL.md) e una riga TOTALE.
-Con --log stampa anche le righe delle tabelle Operazioni e Ripieghi di references/log-onedrive.md.
+Con --log stampa anche le righe delle tabelle Operazioni e Ripieghi di references/log.md.
 Chiavi ammesse: esito, risultati, via, chiamate, crediti, letti, idonei, slim, fibre, polo, taglia,
 budget, colore, altro, pagine, stop, errore, ripieghi, letto, durata.
 Numeri interi; testo senza '|' e senza a capo. Valore ignoto: '-'. Esito: ok | nessun risultato | saltato | errore.

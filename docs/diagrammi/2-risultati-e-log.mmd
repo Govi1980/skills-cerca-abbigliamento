@@ -23,14 +23,11 @@ flowchart TD
   R1 --> W
   V --> W
   U1 --> W
-  W["PASSO 8 - A fine ricerca, insieme alla tabella,<br/>chiede: Vuoi che elabori il log file?"]
-  W --> Y{"Risposta"}
+  W["PASSO 8 - Solo se l'utente ha detto sì alla domanda<br/>'Vuoi il log?' fatta all'inizio (passo 2)"]
+  W --> Y{"Log voluto?"}
   Y -- "No" --> Y1["Nessun file di log"] --> Z
-  Y -- "Sì, o lo chiede dopo" --> X{"Connettore OneDrive<br/>disponibile?"}
-  X -- "Sì" --> X1["Crea 2.LogFileRicerche/<br/>yyyymmdd_hhmm_titolo-della-ricerca.md<br/>ora Europe/Rome, se esiste: _2, _3<br/>mai valori di taglia e budget"]
-  X -- "No o errore" --> X2{"Esiste<br/>~/.claude/hooks/log-ricerca.sh?"}
-  X2 -- "Sì" --> X3["Log locale di ripiego"]
-  X2 -- "No" --> X4["Scrive 'log non scritto (motivo)'<br/>senza bloccare né ripetere la ricerca"]
-  X1 --> Z(["Fine"])
-  X3 --> Z
-  X4 --> Z
+  Y -- "Sì" --> X1["log-ricerca.py legge trascrizioni (sessione + sub-agenti)<br/>e contatori, scrive UN file<br/>2.LogFileRicerche/yyyymmdd_hhmm_titolo.md<br/>ora Europe/Rome, mai valori di taglia e budget"]
+  X1 --> X2{"Cartella OneDrive<br/>raggiungibile?"}
+  X2 -- "Sì" --> Z
+  X2 -- "No" --> X3["Scrive in 1.ConsulenteImmagine/ricerca<br/>e dice il percorso esatto all'utente"] --> Z
+  Z(["Fine: la pausa dell'hook viene tolta"])

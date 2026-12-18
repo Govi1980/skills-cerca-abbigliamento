@@ -3,7 +3,7 @@
 Uso:
   danjohn.py product <URL o handle del prodotto>
   danjohn.py cerca --query "maglia lana" [--query ...] --taglia L --budget 100 \
-        [--escludi REGEX] [--fibre 20] [--limite 20] [--max-schede 40] [--contatori CARTELLA]
+        [--tipo REGEX] [--escludi REGEX] [--fibre 20] [--limite 20] [--max-schede 40] [--contatori CARTELLA]
 `cerca` stampa righe `titolo | prezzo | colori | composizione | taglia | vestibilita | link | immagine | collo | venditore`,
 una riga INCOMPLETI (se mancano dati) e una riga ESITO.
 Uscita: 0 ok, 2 bloccato o pagina illeggibile (usare la riserva), 3 righe con dati mancanti (completarle con la riserva).
@@ -135,7 +135,7 @@ def cerca(a):
                             raise ValueError("tre schede di fila illeggibili")
                         continue
                     vuote = 0
-                    motivo = motivo_scarto(s["nome"], s, a.escludi, a.fibre, a.budget, a.taglia)
+                    motivo = motivo_scarto(s["nome"], s, a.escludi, a.fibre, a.budget, a.taglia, a.tipo)
                     if motivo:
                         sc[motivo] += 1; continue
                     manca = mancanti(s, a.taglia)
