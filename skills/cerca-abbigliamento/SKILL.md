@@ -49,6 +49,8 @@ Con le opzioni 3 o 4, prima del secondo menu leggi `${CLAUDE_SKILL_DIR}/referenc
 
 **Specifiche.** Chiedi sempre "Ci sono specifiche particolari per la ricerca del capo? (es. scollo, vestibilità, materiali, lunghezza, dettagli, esclusioni)", a risposta libera, nello stesso giro dei menu su negozi e colori (se lo strumento di domande accetta al massimo 4 domande per volta, come messaggio di testo subito dopo i menu). Risposta vuota o "nessuna" = nessuna specifica. Le specifiche si passano ai sub-agenti nel prompt e si riportano nei "Criteri usati".
 
+**Maglioni.** Se il tipo di capo è un maglione (o pullover, maglia in maglieria; i cardigan no), prima di cercare chiedi sempre conferma delle tre esclusioni: niente zip, niente girocollo, niente lupetti. Non applicarle mai in automatico: se l'utente non risponde, chiedi di nuovo e non cercare. Prima di mostrare la domanda leggi `${CLAUDE_SKILL_DIR}/references/maglioni.md` (testo della conferma, termini e regex per gli script). Per gli altri tipi di capo non leggerlo.
+
 ## 3. Ricerche in parallelo
 **Principale.** Delega ogni lettura ai sub-agenti e giudica le righe che riceve (eccezione: "Senza sub-agenti").
 
@@ -159,7 +161,7 @@ Ordina per voto, poi prezzo. Mostra:
 1. Tabella di tutti i prodotti con voto >= 7, senza tetto di numero (né totale né per negozio). Se nessuno arriva a 7, mostra i migliori (al massimo 5) con l'avviso esplicito "Nessun capo raggiunge il voto 7: ecco i migliori disponibili". Colonne: voto, foto `![titolo](URL)` (vuota se manca), negozio, titolo, prezzo, composizione, link.
 2. Una riga "Miglior scelta: …" con il motivo.
 3. Esito per negozio.
-4. Criteri usati (taglia, genere, budget, esclusioni, specifiche, negozi, modalità colori).
+4. Criteri usati (taglia, genere, budget, esclusioni, specifiche, negozi, modalità colori; per i maglioni anche le esclusioni confermate dall'utente).
 
 ## 6. Output `grezzo`
 Niente tabella, niente "Miglior scelta", niente voto né soglia di 7. Ogni negozio restituisce tutti i candidati pertinenti, finché restano pertinenti. Raggruppa per negozio, senza riordinare né scartare oltre le esclusioni; rimuovi solo i doppioni identici. Livello 1 per tutti, livello 2 per i migliori N di ogni negozio. Le valutazioni le fa il chiamante. In fondo: esito per negozio e criteri usati. Con `cartella` non restituire righe in chat: solo esito per negozio, righe scritte, percorsi dei file e criteri usati.
