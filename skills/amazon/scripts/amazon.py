@@ -3,7 +3,7 @@
 Uso:
   amazon.py product <ASIN o URL /dp/>
   amazon.py cerca --query "maglione uomo lana" [--query ...] --taglia L --budget 100 \
-        [--escludi REGEX] [--fibre 20] [--limite 20] [--max-schede 30] [--contatori CARTELLA]
+        [--tipo REGEX] [--escludi REGEX] [--fibre 20] [--limite 20] [--max-schede 30] [--contatori CARTELLA]
 `cerca` stampa righe `titolo | prezzo | colori | composizione | taglia | vestibilita | link | immagine | collo | venditore | voto | recensioni`,
 una riga INCOMPLETI (se mancano dati) e una riga ESITO.
 Prime NON e' leggibile dalla pagina anonima: va verificato a parte. Taglie e colore sono quelli dell'ASIN aperto.
@@ -148,7 +148,7 @@ def cerca(a):
                             raise ValueError("tre schede di fila illeggibili")
                         continue
                     vuote = 0
-                    motivo = motivo_scarto(s["nome"], s, a.escludi, a.fibre, a.budget, a.taglia)
+                    motivo = motivo_scarto(s["nome"], s, a.escludi, a.fibre, a.budget, a.taglia, a.tipo)
                     if motivo:
                         sc[motivo] += 1; continue
                     if mancanti(s, a.taglia):

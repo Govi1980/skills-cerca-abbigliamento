@@ -3,7 +3,7 @@
 Uso:
   zalando.py product <URL della scheda>
   zalando.py cerca --query "maglione uomo lana" [--query ...] --taglia L --budget 100 \
-        [--genere uomo|donna] [--escludi REGEX] [--fibre 20] [--limite 20] [--max-schede 40] [--contatori CARTELLA]
+        [--genere uomo|donna] [--tipo REGEX] [--escludi REGEX] [--fibre 20] [--limite 20] [--max-schede 40] [--contatori CARTELLA]
 `cerca` stampa righe `titolo | prezzo | colori | composizione | taglia | vestibilita | link | immagine | collo | venditore`,
 una riga INCOMPLETI (se mancano dati) e una riga ESITO.
 Uscita: 0 ok, 2 bloccato o pagina illeggibile (usare la riserva), 3 righe con dati mancanti (completarle con la riserva).
@@ -86,8 +86,10 @@ def scheda(page):
             "immagine": html.unescape(img.group(1)) if img else ""}
 
 
-def motivo_scarto(nome, s, escludi, fibre, budget, taglia):
-    """Stesse regole degli altri script. None = idoneo. `escludi` e' una regex."""
+def motivo_scarto(nome, s, escludi, fibre, budget, taglia, tipo=""):
+    """Stesse regole degli altri script. None = idoneo. `escludi` e `tipo` sono regex; `tipo` (se dato) deve comparire nel nome: altrimenti scarto 'altro' (capo di tipo sbagliato, non conta tra gli idonei)."""
+    if tipo and not re.search(tipo, nome, re.I):
+        return "altro"
     vest, collo, comp = s.get("vestibilita", ""), s.get("collo", ""), s.get("composizione", "")
     testo = " ".join([nome, vest, "collo " + collo, "girocollo" if re.search(r"\btondo\b|paricollo", collo, re.I) else "",
                       "chiusura " + s.get("chiusura", "")])
@@ -186,7 +188,7 @@ def cerca(a):
                             raise ValueError("tre schede di fila illeggibili")
                         continue
                     vuote = 0
-                    motivo = motivo_scarto(s["nome"], s, a.escludi, a.fibre, a.budget, a.taglia)
+                    motivo = motivo_scarto(s["nome"], s, a.escludi, a.fibre, a.budget, a.taglia, a.tipo)
                     if motivo:
                         sc[motivo] += 1; continue
                     if mancanti(s, a.taglia):
@@ -208,7 +210,7 @@ def argomenti(max_schede, autotest_fn):
     c = sub.add_parser("cerca"); c.add_argument("--query", action="append", required=True)
     c.add_argument("--taglia", default=""); c.add_argument("--budget", type=float, default=1e9)
     c.add_argument("--genere", default="uomo", choices=("uomo", "donna"))
-    c.add_argument("--escludi", default=""); c.add_argument("--fibre", type=int, default=20)
+    c.add_argument("--escludi", default=""); c.add_argument("--tipo", default="", help="regex sul titolo: capi di altro tipo = scarto altro"); c.add_argument("--fibre", type=int, default=20)
     c.add_argument("--limite", type=int, default=20); c.add_argument("--max-schede", type=int, default=max_schede)
     c.add_argument("--contatori", default="")
     d = sub.add_parser("product"); d.add_argument("ref")
@@ -239,6 +241,8 @@ def autotest():
     assert motivo_scarto("Maglione", dict(s, vestibilita="Regular"), "", 100, 100, "L") == "taglia"
     assert motivo_scarto("Maglione", dict(s, vestibilita="Regular"), "", 100, 20, "M") == "budget"
     assert motivo_scarto("Maglione", dict(s, vestibilita="Regular"), "", 100, 100, "m") is None
+    assert motivo_scarto("Maglione", dict(s, vestibilita="Regular"), "", 100, 100, "m", "maglion|pullover") is None
+    assert motivo_scarto("Camicia", dict(s, vestibilita="Regular"), "", 100, 100, "m", "maglion|pullover") == "altro"
     assert bloccata("<title>Access Denied</title>") and not bloccata(page)
     assert mancanti(s, "L") == [] and mancanti(dict(s, composizione="", taglie={}), "L") == ["composizione", "taglie"]
     print("autotest ok")

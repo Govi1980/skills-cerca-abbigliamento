@@ -1,0 +1,25 @@
+# Log della ricerca
+
+Un solo file `.md` per ricerca, scritto da `scripts/log-ricerca.py` (il modello non scrive il log a mano). Si crea solo se l'utente ha risposto sì alla domanda del passo 2 di SKILL.md, valida per quella ricerca soltanto: nessuna preferenza salvata.
+
+## Come si lancia (passo 8)
+Un solo comando Bash, dopo aver consegnato i risultati:
+`python3 -I "${CLAUDE_SKILL_DIR}/scripts/log-ricerca.py" --titolo '<titolo breve della ricerca>' --da <inizio ricerca ISO 8601 UTC> --contatori <cartella contatori del passo 3> --param capo='<tipo di capo>' --param genere=<uomo|donna> --param negozi='<elenco scelto>' --param colori='<modalità 1-4 e palette>' --param esclusioni='<elenco>' --param specifiche=<si|no> --param taglia=<si|no> --param budget=<si|no> --risultati <n> [--sequenziale]`
+- `--da` è l'orario UTC annotato all'inizio della ricerca (passo 2): serve a leggere solo i messaggi di questa ricerca.
+- `taglia` e `budget` si passano solo come `si` o `no`: mai i valori. Lo script li scrive come "impostata"/"non impostata" e nasconde `--taglia`, `--budget`, `size`, `price_to` nei comandi e negli URL registrati.
+- `--sequenziale` solo se la ricerca è stata fatta senza sub-agenti.
+
+## Cosa scrive
+Plugin (versione), parametri, modelli (principale e sub-agenti), skill e connettori usati, sub-agenti lanciati, tabelle Operazioni e Ripieghi (dai contatori), Controlli per negozio (file contatori presente o MANCANTE, idonei e scarti `altro`, cioè capi di tipo sbagliato, azioni registrate), Azioni (ogni chiamata di strumento della sessione principale e di ogni sub-agente, con ora, bersaglio ed esito), Consumo (token reali per sessione e sub-agente e totale, letti dalle trascrizioni di Claude Code), Totali.
+
+## Dove
+Nome `yyyymmdd_hhmm_titolo-della-ricerca.md`, ora Europe/Rome dell'inizio; se esiste, `_2`, `_3`: non sovrascrive mai. Cartella, in ordine:
+1. OneDrive `7.Claude/3.GuardaRoba/2.LogFileRicerche` (creata se manca).
+2. Se OneDrive non è raggiungibile: `7.Claude/3.GuardaRoba/1.ConsulenteImmagine/ricerca/` o, in mancanza, `~/cerca-abbigliamento-log/`.
+Lo script stampa `LOG: <percorso>` oppure `LOG ripiego: <percorso> (<motivo>)`. **Nel ripiego di' all'utente il percorso esatto a fine ricerca.** Se stampa `LOG non scritto: <motivo>`, scrivi una riga all'utente con il motivo; mai bloccare o ripetere la ricerca per il log.
+
+## Privacy
+Mai taglia, budget, prezzi dei capi, nomi o altri dati personali: nel log solo conteggi, parametri tecnici e il fatto che un filtro era impostato.
+
+## Senza trascrizioni (non Claude Code)
+Il log si scrive lo stesso, con Operazioni, Ripieghi e Controlli dai contatori; Azioni e Consumo risultano "non disponibili" e l'avviso è scritto nel file.
