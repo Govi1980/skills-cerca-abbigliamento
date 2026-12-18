@@ -16,12 +16,14 @@ Si chiedono e si confermano tutte insieme, nello stesso giro dei menu del passo 
 - **Priorità di gradimento per tipologia:** chiedi all'utente di ordinare le tipologie che preferisce: cardigan, a V, serafino (henley), trecce (Aran), coste, altre che indica lui. Può anche scegliere "nessuna preferenza". Le tipologie non indicate non hanno bonus.
 - **Principi sul guardaroba** (due voci, tenibili o tolte): complementarietà e abbinamento (sotto).
 
-## Come si applicano: nel voto, non come filtro
-Le preferenze non nascondono candidati e non si passano ai sub-agenti come filtri: i sub-agenti restituiscono tutte le tipologie pertinenti. Le applica il principale al passo 5, dentro il voto (7 resta la soglia):
-- **Priorità:** bonus per la tipologia, più alto per la prima scelta (indicativamente +1,5, +1, +0,5 per le prime tre, poi +0,25). Nessun malus per le tipologie non indicate.
-- **Complementarietà:** si scartano solo i doppioni evidenti, cioè stessa tipologia e stesso colore di un capo già posseduto (scrivi quale). Gli altri casi simili abbassano il voto (da -0,5 a -2 a seconda di quanto è simile).
-- **Abbinamento:** bonus per un maglione che si abbina facilmente a più capi presenti (colore e stile coerenti con pantaloni, camicie, giacche), malus se non si abbina a niente. Nei risultati scrivi con quali capi si abbina.
-Per ogni maglione mostra in una nota breve i bonus e i malus applicati (es. "+1 a V, -1 simile a ...").
+## Come si applicano: bonus e malus sotto il voto
+Le preferenze non nascondono candidati e non si passano ai sub-agenti come filtri: restituiscono tutte le tipologie pertinenti. Le applica il principale al passo 5:
+- **Voto base:** solo qualità oggettiva (colore, specifiche, composizione, taglia, prezzo). Non tiene conto di gradimento, abbinamento o complementarietà. La soglia 7 vale sul voto base.
+- **Bonus** (voci sotto il voto, ognuna col motivo scritto, es. "+1 a V: 2ª priorità"):
+  - priorità di gradimento: +1,5, +1, +0,5 per le prime tre tipologie, +0,25 per le altre indicate; nessun malus per le non indicate;
+  - abbinamento: fino a +1 se si abbina facilmente a più capi presenti; scrivi con quali capi.
+- **Malus** (un bonus negativo si chiama malus, sempre col motivo): complementarietà, fino a -1 per un maglione simile a uno già posseduto (scrivi quale). Il doppione evidente (stessa tipologia e stesso colore di un capo posseduto) si scarta.
+- **Ordine:** voto base + bonus + malus; mostra il totale accanto al voto.
 
 Le esclusioni confermate valgono come `esclusioni` passate: ai sub-agenti nel prompt, nei "Criteri usati" (anche "nessuna esclusione" se tolte), come "Esclusioni sul catalogo" (scarto solo con prova esplicita su titolo, filtri o dati; dato assente: tieni e `da verificare`). Per gli script (`--escludi`, regex tra apici singoli, minuscolo) unisci con `|` il gilet e i soli gruppi confermati ai termini già passati. Negli scarti dei contatori contali sotto `altro`.
 
