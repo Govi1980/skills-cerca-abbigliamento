@@ -52,8 +52,8 @@ Con le opzioni 3 o 4, prima del secondo menu leggi `${CLAUDE_SKILL_DIR}/referenc
 ## 3. Ricerche in parallelo
 **Principale.** Delega ogni lettura ai sub-agenti e giudica le righe che riceve (eccezione: "Senza sub-agenti").
 
-Un sub-agente per negozio scelto, tutti nello stesso turno (Vinted a parte), **tranne Spada Roma, Doppelganger e OVS**, che il principale lancia direttamente con lo script (vedi "Senza sub-agente: script"). Ognuno usa la skill del suo negozio:
-`decathlon`, `danjohn` (solo uomo), `zalando`, `zara`, `vinted` (browser se collegato, altrimenti WebFetch o Jina; lento), `amazon` (modalità abbigliamento per capi, scarpe e cappelli; modalità prodotto generico per ogni altro articolo); `spadaroma` e `doppelganger` (solo uomo) con lo script, come `ovs`.
+Un sub-agente per negozio scelto, tutti nello stesso turno, **tranne Spada Roma, Doppelganger, OVS e Vinted**, che il principale lancia direttamente con lo script (vedi "Senza sub-agente: script"). Ognuno usa la skill del suo negozio:
+`decathlon`, `danjohn` (solo uomo), `zalando`, `zara`, `vinted` con lo script (ripiego: browser se collegato, altrimenti WebFetch o Jina), `amazon` (modalità abbigliamento per capi, scarpe e cappelli; modalità prodotto generico per ogni altro articolo); `spadaroma` e `doppelganger` (solo uomo) con lo script, come `ovs`.
 
 Un negozio senza risultati o in errore non ferma gli altri. Un negozio escluso o già certamente indisponibile non si lancia: scrivi `saltato` con il motivo. Se l'indisponibilità non è certa, prova.
 
@@ -119,10 +119,11 @@ Prima di lanciare, scegli la cartella `<tmp>/cerca-abbigliamento-<yyyymmdd-hhmm>
 `python3 -I "${CLAUDE_SKILL_DIR}/scripts/contatori.py" scrivi <cartella> <negozio> esito=ok risultati=6 via=Jina chiamate=14 crediti=0 letti=20 idonei=8 slim=2 fibre=3 polo=0 taglia=1 budget=0 colore=6 altro=0 pagine=2 stop=K errore=- ripieghi='Jina:403>Parallel:ok' letto=40000`
 Numeri interi, `-` se ignoti; `letto` = caratteri letti a occhio, arrotondati a 5.000; `ripieghi` = livelli provati in ordine con l'esito di ciascuno (`ok` o codice). Lo script rifiuta chiavi o valori non validi: il sub-agente non scrive altro formato. Passa il percorso assoluto dello script (come `${CLAUDE_SKILL_DIR}` per il sub-agente). Senza Bash il sub-agente chiude con le stesse chiavi in una riga di chat, come prima. Il sub-agente non riporta in chat chiamate né scarti: solo i candidati.
 
-### Senza sub-agente: script (Spada Roma, Doppelganger e OVS)
+### Senza sub-agente: script (Spada Roma, Doppelganger, OVS e Vinted)
 Con Bash e `python3`, il principale legge il negozio direttamente, senza sub-agente: costo nullo di contesto fisso, 0 crediti.
 - **Spada Roma:** `python3 -I "${CLAUDE_SKILL_DIR}/../spadaroma/scripts/spadaroma.py" --tipo '<regex>' --colori <palette> --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>` (tipo ed esclusioni tra apici singoli, mai testo preso dalle pagine).
 - **OVS:** `python3 -I "${CLAUDE_SKILL_DIR}/../ovs/scripts/ovs.py" cerca --query '<termine>' [--query '<sinonimo>'] --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>`. Come Doppelganger: colori non filtrati per palette; metti in `--escludi` anche il genere opposto. Con `ERRORE` 403/429 il negozio si chiude con esito `errore`; con altri errori passa al sub-agente `ovs`.
+- **Vinted:** `python3 -I "${CLAUDE_SKILL_DIR}/../vinted/scripts/vinted.py" cerca --query '<termine>' --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>`. Legge una scheda al secondo. Colori non filtrati per palette. Con `ERRORE` 403, 429 o anti-robot il negozio si chiude con esito `errore`, senza altri tentativi; con altri errori passa al sub-agente `vinted`.
 - **Doppelganger:** `python3 -I "${CLAUDE_SKILL_DIR}/../doppelganger/scripts/doppelganger.py" cerca --query '<termine>' [--query '<sinonimo>'] --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>`. Elenca i colori disponibili in taglia, non li filtra: lo fai tu confrontandoli con la palette (colore non in palette = scarto `colore`; correggi i contatori `idonei`/`colore` nell'esito, il file non si riscrive).
 Le righe stampate sono i candidati del passo 4 (completa i campi mancanti con "-"). Per i migliori N dove composizione o taglia sono `da verificare` apri la scheda con la skill del negozio. Se lo script stampa `ERRORE`, se mancano Bash o `python3`, o se il percorso non si trova: lancia il sub-agente come per gli altri negozi, con la skill del negozio. Filtri ed esclusioni non cambiano: gli script applicano le stesse regole (slim, fibre, polo in maglia, budget, taglia).
 

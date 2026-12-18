@@ -20,6 +20,13 @@ Prima di cercare, ricava questi campi dal contesto della conversazione o del pro
 
 Non chiedere ciò che il contesto già dice. Se manca solo il budget o la taglia, chiedili una volta sola, in una riga. Se l'utente ha indicato più articoli, cercali uno alla volta.
 
+## Metodo preferito: script (serve Bash con rete)
+`python3 -I "${CLAUDE_SKILL_DIR}/scripts/vinted.py" cerca --query "<termine>" --taglia L --budget 30 --escludi '<regex>' --limite 20`
+- Legge le pagine pubbliche senza login, tiene solo le condizioni ammesse e stampa i candidati e una riga `ESITO`. `vinted.py product <URL>` legge un annuncio.
+- Usalo a basso volume. Se stampa `ERRORE` con 403, 429 o controllo anti-robot, fermati: niente nuovi tentativi, niente browser per aggirarlo, avvisa l'utente.
+- Colori, genere e tipo di capo non sono filtrati: controllali tu. La composizione spesso manca o è dichiarata dal venditore.
+- Con un errore di altro tipo, o senza Bash e `python3`, passa ai metodi qui sotto.
+
 ## Con o senza browser
 
 Usa ciò che è disponibile, in quest'ordine:
