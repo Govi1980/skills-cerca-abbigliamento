@@ -1,6 +1,6 @@
 # Consumo nel log: misurato, contato, stimato, dichiarato
 
-Si legge solo al passo "Log della ricerca", per compilare la sezione `## Consumo` di `log-onedrive.md`. In una chat normale di claude.ai il modello **non vede i token reali**: nessuno strumento li espone. Quindi ogni riga del log porta un **tipo** e un **metodo**. Mai mescolare i tipi, mai dare un valore senza tipo.
+Si legge solo al passo "Log della ricerca", se l'utente ha chiesto il log,, per compilare la sezione `## Consumo` di `log-onedrive.md`. In una chat normale di claude.ai il modello **non vede i token reali**: nessuno strumento li espone. Quindi ogni riga del log porta un **tipo** e un **metodo**. Mai mescolare i tipi, mai dare un valore senza tipo.
 
 ## Tipi
 - **misurato**: numero letto da una fonte che lo riporta (crediti nelle risposte Firecrawl, blocco di utilizzo del sub-agente, trascrizione di Claude Code).

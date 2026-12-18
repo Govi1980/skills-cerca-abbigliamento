@@ -1,10 +1,10 @@
 # Log della ricerca su OneDrive
 
-Si scrive **sempre**, a fine ricerca della skill `cerca-abbigliamento`, dopo aver consegnato i risultati all'utente. Un solo file per ricerca.
+Si scrive **solo se l'utente lo vuole**: a fine ricerca della skill `cerca-abbigliamento`, dopo aver consegnato i risultati, la skill gli chiede se elaborare il log file (SKILL.md, passo 8). Se l'utente dice no, non si scrive nulla. Un solo file per ricerca.
 
 ## Dove
 - Cartella: `7.Claude/3.GuardaRoba/2.LogFileRicerche` (nella radice di OneDrive). Se manca, creala.
-- Nome: `yyyymmdd_capo.md`. Data di oggi; `capo` = tipo di capo in minuscolo, senza accenti, spazi come `-` (es. `20261216_pantaloni-chino.md`). Se il file esiste già, aggiungi `_2`, `_3`, ... Non sovrascrivere mai un log.
+- Nome: `yyyymmdd_hhmm_titolo-della-ricerca.md`. Data e ora **locali Europe/Rome** dell'inizio della ricerca (es. `20261218_1430`; in Code: `TZ=Europe/Rome date +%Y%m%d_%H%M`). `titolo-della-ricerca` = titolo breve della ricerca (di norma tipo di capo e, se utile, un tratto distintivo), tutto minuscolo, senza accenti né caratteri speciali (solo lettere, cifre e `-`), spazi come `-` (es. `20261218_1430_pantaloni-chino.md`). Se il file esiste già, aggiungi `_2`, `_3`, ... in fondo al nome. Non sovrascrivere mai un log.
 
 ## Come
 1. Se il connettore OneDrive è disponibile, crea il file con il suo strumento di creazione file.
@@ -15,7 +15,7 @@ Si scrive **sempre**, a fine ricerca della skill `cerca-abbigliamento`, dopo ave
 Markdown, con queste sezioni, in quest'ordine:
 
 ```
-# Ricerca <capo> – <yyyy-mm-dd>
+# Ricerca <titolo della ricerca> – <yyyy-mm-dd hh:mm>
 
 ## Plugin
 - versione: <versione di .claude-plugin/plugin.json, cercato due cartelle sopra questa skill; "sconosciuta" se non leggibile>
