@@ -118,7 +118,9 @@ Il 429 è *del negozio* se arriva da una chiamata diretta al sito (connettore, s
 - **Dan John.** Prima lo script (vedi sotto); nel ripiego Firecrawl con `location: {country: "IT"}` (senza, il sito reindirizza al negozio USA); l'accesso diretto è bloccato da un controllo anti-robot. Se compare il controllo anti-robot, `errore`: non provare vie alternative. La lettura delle schede (`.js`) si fa solo per i migliori N; per gli altri composizione `da verificare` e taglia "non verificata".
 - **Vinted.** Parte dopo gli altri; pausa tra un annuncio e l'altro; gli annunci si aprono solo per i migliori N; gli altri si leggono dal catalogo.
 - **Amazon.** Firecrawl solo per verificare Prime sui migliori N; alla prima verifica fallita, fail-fast.
-- **OVS, Zalando e Decathlon.** Taglie non verificate con Firecrawl: scrivi "non verificata".
+- **OVS e Zalando.** Taglie non verificate con Firecrawl: scrivi "non verificata".
+- **Decathlon.** La taglia non si verifica e non scarta nulla: scrivi "non verificata" (decisione dell'utente, 19 dic).
+- **Zara.** Con Apify (se hai già un connettore Apify con accesso, altrimenti salta in silenzio) segui "Primo livello facoltativo: Apify" della skill `zara` e filtra con `zara.py apify --file ...`: le taglie hanno lo stato reale. Se Apify non c'è, la catena di sempre.
 - **Foto.** Il sub-agente riporta l'URL in `immagine`; la foto la scarica il chiamante.
   - **Zara** (obbligatorio, precede "gratuito prima"): per ciascuno dei migliori N uno scrape Firecrawl in formato `summary` (il formato `images` costa circa 10 volte di più) e `og:image` dai metadati; riusa uno scrape già fatto per lo stesso prodotto. **Il passo è concluso solo quando ogni migliore N di Zara ha `immagine` oppure un motivo nell'esito** ("foto Zara: non ottenute (motivo)", `immagine` "-").
   - **Vinted:** per i migliori N, dall'annuncio già aperto, leggi `og:image` con una riga di JavaScript. Senza browser, prendi l'URL della foto se è già nel testo letto (catalogo o annuncio); altrimenti "-".
