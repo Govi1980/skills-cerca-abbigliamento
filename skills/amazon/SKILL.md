@@ -1,6 +1,6 @@
 ---
 name: amazon
-description: Cerca su Amazon (amazon.it di default) senza browser (bloccato su amazon.it): Parallel (gratis) per trovare i prodotti, Crawl4AI sul Mac se disponibile, Firecrawl solo per verificare Prime sulle schede finaliste, in due modalità, abbigliamento o prodotto generico, e restituisce le migliori opzioni con prezzo, venditore, recensioni e link. Usala quando l'utente chiede di cercare, trovare o confrontare qualcosa su Amazon, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su Amazon.
+description: Cerca su Amazon (amazon.it di default) senza browser (bloccato su amazon.it): Apify se l'utente ha un connettore con accesso, altrimenti Parallel (gratis) per trovare i prodotti, Crawl4AI sul Mac se disponibile, Firecrawl solo per verificare Prime sulle schede finaliste, in due modalità, abbigliamento o prodotto generico, e restituisce le migliori opzioni con prezzo, venditore, recensioni e link. Usala quando l'utente chiede di cercare, trovare o confrontare qualcosa su Amazon, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su Amazon.
 ---
 
 # Amazon search
@@ -37,9 +37,20 @@ Per i campi non essenziali, se mancano, cerca senza quel filtro e non chiedere.
 - Uscita 0: ok. Uscita 3: le righe valgono, ma la riga `INCOMPLETI` elenca le schede con dati mancanti: leggi solo quelle con gli strumenti qui sotto. Uscita 2 (`ERRORE`): CAPTCHA, controllo anti-robot, 403, 429, 503 o formato cambiato. Non rilanciare lo script e non cambiare client, header o cookie per passare: usa la riserva qui sotto.
 - Amazon risponde spesso con un controllo anti-robot: l'uscita 2 è un caso normale.
 
+## Primo livello facoltativo: Apify (solo se disponibile)
+
+Usalo **solo** se hai già uno strumento Apify con l'account dell'utente collegato (per esempio il connettore Apify di Composio, `APIFY_RUN_ACTOR_SYNC_GET_DATASET_ITEMS`). Se non c'è, salta questo passo **in silenzio**: nessun messaggio, nessuna richiesta di collegarlo. **Il token Apify non va mai scritto in chat, nei file, nel log o nel repo, e non va mai chiesto**: lo gestisce il connettore.
+
+1. Lancia l'Actor `alfalfa/amazon-product-scraper` con `{"keywords": ["<termine>"], "domain": "amazon.it", "maxItems": 20, "scrapeDetails": true}` e `maxTotalChargeUsd: 0.30`. **`domain: "amazon.it"` è obbligatorio**: senza, scarica amazon.com in dollari. Solo impostazioni predefinite dell'Actor: niente proxy configurati, niente opzioni per aggirare blocchi. Un'esecuzione per ogni sinonimo.
+2. Restringi l'uscita con `fields` a: `asin,title,brand,price,listPrice,stars,reviewsCount,seller,url,domain,detailsComplete,isSponsored,thumbnailImage,attributes,variantAttributes,variantDetails` (senza, la risposta supera 100.000 token). Se il connettore salva la risposta in un file, usa quello; altrimenti scrivila in un file con Bash.
+3. Filtra con lo script, che applica le stesse regole degli altri negozi (e dà le stesse righe): `python3 -I "${CLAUDE_SKILL_DIR}/scripts/amazon.py" apify --file <file.json> --taglia <T> --budget <B> --tipo '<regex>' --escludi '<regex>' --limite <K> --contatori <cartella> [--costo <USD reali, se noti>]`. Titoli e attributi arrivano in inglese: lo script aggiunge i termini italiani (girocollo, zip, maglione, cotone, acrilico...) prima di applicare i filtri.
+4. Cosa Apify **non** dà: **Prime** (resta il controllo sui finalisti, come sotto) e **stock per taglia** (le taglie sono solo *elencate* per il colore mostrato: scrivilo come "taglia elencata, stock non verificato"). La composizione c'è solo con i dettagli (`detailsComplete`); per gli altri resta "da verificare".
+5. Uscita 2 (`ERRORE`: file vuoto, negozio sbagliato, Actor fallito, credito Apify esaurito) o nessuna riga: passa alla catena qui sotto (Parallel, ecc.) senza insistere.
+6. **Log:** la riga `ESITO` dello script riporta Apify e il costo (stima, o reale se passato con `--costo`): riportalo nel log tra le operazioni (colonna "via di lettura"). Costo indicativo: circa 0,0013 $ a prodotto con i dettagli.
+
 ## Scegli lo strumento (riserva, o prodotto generico)
 
-Il browser integrato su amazon.it è bloccato dall'app: **non usarlo e non riprovare**. Vai subito ai livelli sotto, in quest'ordine. Il browser di Claude in Chrome si usa solo se è già disponibile e l'utente lo chiede.
+Il browser integrato su amazon.it è bloccato dall'app: **non usarlo e non riprovare**. Se Apify è disponibile si prova prima (sezione precedente); la catena sotto è la riserva, in quest'ordine. Il browser di Claude in Chrome si usa solo se è già disponibile e l'utente lo chiede.
 
 1. **Parallel** (`web_search` / `web_fetch`, gratis): primo livello, vedi "Come cercare con Parallel".
 2. **Crawl4AI sul Mac** (se esiste `~/.venvs/crawl4ai`): vedi "Come cercare con Crawl4AI". Usalo quando Parallel non basta o per leggere più schede in fretta.
