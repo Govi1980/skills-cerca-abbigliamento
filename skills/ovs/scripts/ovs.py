@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cerca prodotti su ovs.it (Salesforce Commerce Cloud, endpoint ProductApi senza login). Solo libreria standard.
+"""Cerca prodotti su ovs.it (Salesforce Commerce Cloud, endpoint ProductApi senza login). Solo libreria standard; Scrapling (solo parser, `pip install scrapling`) e' facoltativo e rende piu' robusta la lettura dei link.
 Uso:
   ovs.py search "maglione uomo scollo a v" [--limit 12]
   ovs.py product 002769294            (codice a 9 cifre o URL della scheda)
@@ -25,8 +25,34 @@ def get(url):
         return r.read().decode("utf-8", "replace")
 
 
-def ids_da_html(page):
+def ids_regex(page):
     return list(dict.fromkeys(re.findall(r"/p/[^\"'\s]*?-(\d{9})\.html", page)))
+
+
+def ids_scrapling(page):
+    """Facoltativo: legge i link prodotto con Scrapling (solo parser, nessun fetcher ne' browser).
+    Il selettore viene salvato in ~/.cache/cerca-abbigliamento e, se OVS cambia l'HTML, Scrapling lo ritrova da solo.
+    Senza il pacchetto (o con un errore) torna [] e vale la regex."""
+    try:
+        from scrapling.parser import Selector
+        cache = os.path.join(os.path.expanduser("~"), ".cache", "cerca-abbigliamento")
+        os.makedirs(cache, exist_ok=True)
+        sel = Selector(page, url=BASE, adaptive=True, storage_args={"storage_file": os.path.join(cache, "scrapling.db"), "url": BASE})
+        link = sel.css('a[href*="/p/"]', identifier="ovs-link-prodotto", auto_save=True)
+        if not link:
+            link = sel.css('a[href*="/p/"]', identifier="ovs-link-prodotto", adaptive=True)  # layout cambiato: ritrova il link salvato
+            if link:  # ...e i suoi simili (gli altri prodotti della griglia)
+                link = list(link) + [x for e in link for x in e.find_similar()]
+        return list(dict.fromkeys(i for e in link for i in re.findall(r"-(\d{9})\.html", e.attrib.get("href", ""))))
+    except Exception:  # qualunque problema: si resta sulla regex
+        return []
+
+
+def ids_da_html(page):
+    """Regex come prima; gli id in piu' trovati da Scrapling si aggiungono in coda (stessa lista se la pagina e' invariata)."""
+    base = ids_regex(page)
+    extra = [i for i in ids_scrapling(page) if i not in base]
+    return base + extra
 
 
 def search(q, limit):
