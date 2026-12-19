@@ -13,21 +13,15 @@ Niente gilet (maglioni senza maniche, "smanicato", "sleeveless"). È sempre atti
 ## Preferenze da chiedere prima della ricerca
 Si chiedono e si confermano tutte insieme, nello stesso giro dei menu del passo 2. Non si applicano mai in automatico e senza risposta non si cerca.
 - **Esclusioni:** `Sì, tutte e tre` / `Ne tolgo alcune` (secondo menu "Quali esclusioni tolgo?") / `Nessuna esclusione`.
-- **Priorità di gradimento per tipologia:** le tipologie sono 6, più del limite di 4 voci di un menu a scelta, quindi NON usare un menu: scrivi l'elenco numerato completo e chiedi di rispondere con i numeri in ordine di preferenza (es. "2, 1, 3"):
-  1. cardigan
-  2. a V
-  3. serafino (collo con bottoni, detto anche henley)
-  4. trecce (Aran)
-  5. coste
-  6. altre (l'utente scrive quali)
-  Può rispondere anche "nessuna preferenza". Le tipologie non indicate non hanno bonus. Controlla che nella domanda compaiano tutte e 6 le voci.
+- **Bonus di gradimento per tipologia:** un menu a scelta singola PER OGNI tipologia (cardigan, a V, serafino, trecce, coste), ognuno con 4 voci: `+1,5` / `+1` / `+0,5` / `0 (nessun bonus)`. Due tipologie possono avere lo stesso bonus (nessuna unicità da richiedere). Mettili tutti e 5 nella stessa schermata se lo strumento di domande lo permette; se ammette al massimo 4 domande per chiamata, usa 4 menu + 1 (gli ultimi menu nella seconda chiamata, insieme agli altri menu del giro). Controlla che compaiano tutte e 5 le tipologie.
+  - **Altre tipologie** (testo libero, insieme alle "specifiche particolari"): l'utente scrive quali altre tipologie vuole favorire e con che bonus (+1,5 / +1 / +0,5); senza risposta, nessuna.
 - **Principi sul guardaroba** (due voci, tenibili o tolte): complementarietà e abbinamento (sotto).
 
 ## Come si applicano: bonus e malus sotto il voto
 Le preferenze non nascondono candidati e non si passano ai sub-agenti come filtri: restituiscono tutte le tipologie pertinenti. Le applica il principale al passo 5:
 - **Voto base:** solo qualità oggettiva (colore, specifiche, composizione, taglia, prezzo). Non tiene conto di gradimento, abbinamento o complementarietà. La soglia 7 vale sul voto base.
 - **Bonus** (voci sotto il voto, ognuna col motivo scritto, es. "+1 a V: 2ª priorità"):
-  - priorità di gradimento: +1,5, +1, +0,5 per le prime tre tipologie, +0,25 per le altre indicate; nessun malus per le non indicate;
+  - bonus di gradimento: quello scelto dall'utente per la tipologia del capo (+1,5, +1, +0,5 o 0); per le "altre" tipologie scritte a mano, quello indicato; nessun malus per le tipologie a 0;
   - abbinamento: fino a +1 se si abbina facilmente a più capi presenti; scrivi con quali capi.
 - **Malus** (un bonus negativo si chiama malus, sempre col motivo): complementarietà, fino a -1 per un maglione simile a uno già posseduto (scrivi quale). Il doppione evidente (stessa tipologia e stesso colore di un capo posseduto) si scarta.
 - **Ordine:** voto base + bonus + malus; mostra il totale accanto al voto.
