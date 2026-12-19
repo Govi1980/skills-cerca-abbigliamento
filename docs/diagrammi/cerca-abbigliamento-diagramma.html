@@ -63,7 +63,7 @@ flowchart TD
   W --&gt; Y{"Risposta"}
   Y -- "No" --&gt; Y1["Nessun file di log"] --&gt; Z
   Y -- "Sì, o lo chiede dopo" --&gt; X{"Connettore OneDrive&lt;br/&gt;disponibile?"}
-  X -- "Sì" --&gt; X1["Crea 2.LogFileRicerche/&lt;br/&gt;yyyymmdd_hhmm_titolo-della-ricerca.md&lt;br/&gt;ora Europe/Rome, se esiste: _2, _3&lt;br/&gt;mai valori di taglia e budget"]
+  X -- "Sì" --&gt; X1["Crea 2.LogFileRicerche/&lt;br/&gt;yyyymmdd_hhmm_nome_ricerca.md&lt;br/&gt;ora Europe/Rome, se esiste: _2, _3&lt;br/&gt;mai valori di taglia e budget"]
   X -- "No o errore" --&gt; X2{"Esiste&lt;br/&gt;~/.claude/hooks/log-ricerca.sh?"}
   X2 -- "Sì" --&gt; X3["Log locale di ripiego"]
   X2 -- "No" --&gt; X4["Scrive 'log non scritto (motivo)'&lt;br/&gt;senza bloccare né ripetere la ricerca"]
@@ -127,4 +127,4 @@ flowchart LR
     SR --&gt; SF
     DG --&gt; SF
   end
-</pre><h2>Differenze da sistemare nel CLAUDE.md del consulente</h2><div class="n"><ul><li>Dice "migliori 8 di ogni negozio": nel plugin sono N=10 (K=20 idonei per negozio).</li><li>Cita la cartella log "1.LogFileRicerche": ora è "2.LogFileRicerche"; il nome file è yyyymmdd_hhmm_titolo-della-ricerca.md.</li><li>Il plugin chiede sempre anche colori e specifiche con i menu, e per i maglioni una conferma unica su esclusioni e priorità.</li><li>Il log ora è su richiesta: il plugin lo chiede a fine ricerca.</li></ul></div><script type="module">import m from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; m.initialize({startOnLoad: true});</script></html>
+</pre><h2>Differenze da sistemare nel CLAUDE.md del consulente</h2><div class="n"><ul><li>Dice "migliori 8 di ogni negozio": nel plugin sono N=10 (K=20 idonei per negozio).</li><li>Cita la cartella log "1.LogFileRicerche": ora è "2.LogFileRicerche"; il nome file è yyyymmdd_hhmm_nome_ricerca.md.</li><li>Il plugin chiede sempre anche colori e specifiche con i menu, e per i maglioni una conferma unica su esclusioni e priorità.</li><li>Il log ora è su richiesta: il plugin lo chiede a fine ricerca.</li></ul></div><script type="module">import m from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; m.initialize({startOnLoad: true});</script></html>

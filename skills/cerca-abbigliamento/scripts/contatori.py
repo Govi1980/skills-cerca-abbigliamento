@@ -8,17 +8,19 @@ Solo libreria standard, nessuna rete.
 `somma` stampa una riga di esito per negozio (passo 7 di SKILL.md) e una riga TOTALE.
 Con --log stampa anche le righe delle tabelle Operazioni e Ripieghi di references/log.md.
 Chiavi ammesse: esito, risultati, via, chiamate, crediti, letti, idonei, slim, fibre, polo, taglia,
-budget, colore, altro, pagine, stop, errore, ripieghi, letto, durata.
+budget, colore, altro, pagine, stop, errore, ripieghi, letto, durata, tentativi.
 Numeri interi; testo senza '|' e senza a capo. Valore ignoto: '-'. Esito: ok | nessun risultato | saltato | errore.
+tentativi = letture tentate in tutto, ripieghi compresi; durata = secondi del negozio.
 ripieghi = catena dei livelli provati, es. 'Jina:403>Parallel:ok'; letto = caratteri letti, a occhio, multipli di 5000.
 Un file con chiavi non valide viene rifiutato in scrittura e segnalato in lettura: mai inventare un valore."""
 import os, re, sys
 
 NUM = ("risultati", "chiamate", "crediti", "letti", "idonei", "slim", "fibre", "polo", "taglia", "budget",
-       "colore", "altro", "pagine", "letto", "durata")
+       "colore", "altro", "pagine", "letto", "durata", "tentativi")
 TXT = ("esito", "via", "stop", "errore", "ripieghi")
 CHIAVI = NUM + TXT
 SCARTI = ("slim", "fibre", "polo", "taglia", "budget", "colore", "altro")
+APIFY = re.compile(r"Apify[^()]*\((costo|stima) ([0-9.]+) USD")
 NEGOZIO = re.compile(r"^[a-z0-9]+$")
 
 
@@ -102,8 +104,11 @@ def somma(cartella, log):
         for neg, d in dati.items():
             g = lambda k: d.get(k, "-")
             sc = "/".join(g(k) for k in SCARTI)
+            m = APIFY.search(d.get("via", ""))
+            apify = f"{m.group(2)} ({m.group(1)})" if m else "-"
+            tent = g("tentativi") if g("tentativi") != "-" else (str(len(d["ripieghi"].split(">"))) if d.get("ripieghi", "-") != "-" else "-")
             print(f"| {neg} | {g('via')} | {g('letti')} | {g('idonei')} | {sc} | {g('pagine')} | {g('stop')} | {g('chiamate')} | "
-                  f"{g('crediti')} | {g('durata')} | {g('errore')} | {g('letto')} | {g('esito')} |")
+                  f"{tent} | {g('crediti')} | {apify} | {g('durata')} | {g('errore')} | {g('letto')} | {g('esito')} |")
         print("RIPIEGHI")
         vuoto = True
         for neg, d in dati.items():
