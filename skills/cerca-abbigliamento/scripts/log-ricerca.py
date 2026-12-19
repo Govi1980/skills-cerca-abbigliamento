@@ -7,11 +7,13 @@ Uso:
   log-ricerca.py --titolo "maglione-blu" --da 2026-12-18T14:30:00Z --contatori CARTELLA \
       [--param capo=maglione] [--param genere=uomo] [--param negozi=Zara,OVS] [--param colori='2 - blu, navy'] \
       [--param esclusioni=...] [--param specifiche=si|no] [--param taglia=si|no] [--param budget=si|no] \
-      [--risultati N] [--sequenziale] [--dest CARTELLA] [--dir ~/.claude/projects]
+      [--param priorita=...] [--param principi=...] [--param output=tabella|grezzo] [--risultati N] [--sequenziale] [--dest CARTELLA] [--dir ~/.claude/projects]
 
 Cartella di destinazione, in ordine: --dest; OneDrive 7.Claude/3.GuardaRoba/2.LogFileRicerche; ripiego
 7.Claude/3.GuardaRoba/1.ConsulenteImmagine/ricerca; ultimo ripiego ~/cerca-abbigliamento-log.
-Nome: yyyymmdd_hhmm_titolo.md (ora Europe/Rome dell'inizio ricerca); mai sovrascrive (_2, _3, ...).
+Nome: yyyymmdd_hhmm_nome_ricerca.md (trattini bassi nel nome della ricerca) (ora Europe/Rome dell'inizio ricerca); mai sovrascrive (_2, _3, ...).
+Legge anche, nella cartella contatori: candidati.json (scritto da filtra.py: scarti con motivo) e voti.jsonl
+(scritto dal principale al passo 5: una riga JSON per capo valutato, vedi references/log.md). Dato assente = "non disponibile".
 Stampa una riga: `LOG: <percorso>` (cartella normale) oppure `LOG ripiego: <percorso> (<motivo>)`,
 oppure `LOG non scritto: <motivo>` (uscita 2). Taglia e budget non compaiono mai (solo "impostato").
 """
@@ -26,7 +28,7 @@ NEGOZI = {"spadaroma": "Spada Roma", "danjohn": "Dan John", "doppelganger": "Dop
           "zalando": "Zalando", "amazon": "Amazon", "vinted": "Vinted", "zara": "Zara", "ovs": "OVS"}
 SCRIPT = re.compile(r"\b(spadaroma|ovs|vinted|zalando|danjohn|amazon|doppelganger)\.py\b")
 RIDOTTI = (re.compile(r"(--(?:taglia|budget)[ =])\S+"), re.compile(r"\b((?:price_to|price_from|size_ids?(?:\[\])?|size|taglia|budget)=)[^&\s\"']+"))
-CHIAVI_PARAM = ("capo", "genere", "negozi", "colori", "esclusioni", "specifiche", "taglia", "budget")
+CHIAVI_PARAM = ("capo", "genere", "negozi", "colori", "esclusioni", "specifiche", "priorita", "principi", "output", "log", "taglia", "budget")
 
 
 def carica(nome):
@@ -185,6 +187,70 @@ def tab(intest, righe):
     return "\n".join(["| " + " | ".join(intest) + " |", "|" + "---|" * len(intest)] + righe)
 
 
+def leggi_json(percorso):
+    try:
+        return json.loads(Path(percorso).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def leggi_voti(percorso):
+    """Righe di voti.jsonl: id, negozio, titolo, base, bonus, malus, motivo, esito (mostrato|escluso), motivo_esclusione."""
+    righe = []
+    try:
+        for r in open(percorso, encoding="utf-8"):
+            try:
+                x = json.loads(r)
+            except ValueError:
+                continue
+            if isinstance(x, dict):
+                righe.append(x)
+    except OSError:
+        return None
+    return righe
+
+
+def numero(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def sezione_filtri(cand):
+    if not cand or "meta" not in cand:
+        return ["non disponibile: candidati.json assente (filtra.py non lanciato in questa cartella)"]
+    meta, L = cand["meta"], []
+    righe = []
+    for sg, x in sorted(meta.get("negozi", {}).items()):
+        motivi = ", ".join(f"{k} {v}" for k, v in x.get("motivi", {}).items()) or "nessuno"
+        righe.append(f"| {x.get('display', sg)} | {x.get('totale', '-')} | {x.get('totale', 0) - x.get('scartati', 0)} | {x.get('scartati', '-')} | {ridotto(motivi, 80)} | {ridotto(x.get('esito', '-'), 120)} |")
+    L.append(tab(["negozio", "trovati", "idonei", "scartati", "motivi degli scarti", "esito"], righe))
+    scarti = []
+    for cid, c in cand.get("candidati", {}).items():
+        if c.get("scarti"):
+            scarti.append(f"| {cid} | {ridotto(c.get('negozio', '-'), 20)} | {ridotto(c.get('titolo', '-'), 60)} | {ridotto(', '.join(c['scarti']), 60)} |")
+    L += ["", "### Capi scartati", tab(["id", "negozio", "titolo", "motivo"], scarti)]
+    for a_ in meta.get("avvisi", [])[:10]:
+        L.append(f"- avviso filtro: {ridotto(a_, 160)}")
+    return L
+
+
+def sezione_voti(voti):
+    if voti is None:
+        return ["non disponibile: voti.jsonl assente (il principale non ha scritto i voti)"]
+    if not voti:
+        return ["nessun capo valutato"]
+    righe = []
+    for x in sorted(voti, key=lambda y: -(numero(y.get("base")) or 0) - (numero(y.get("bonus")) or 0) - (numero(y.get("malus")) or 0)):
+        b, bo, ma = numero(x.get("base")), numero(x.get("bonus")) or 0.0, numero(x.get("malus")) or 0.0
+        tot = f"{b + bo + ma:g}" if b is not None else "-"
+        stato = x.get("esito", "-")
+        motivo = x.get("motivo_esclusione") if stato == "escluso" else x.get("motivo")
+        righe.append(f"| {x.get('id', '-')} | {ridotto(x.get('negozio', '-'), 20)} | {ridotto(x.get('titolo', '-'), 50)} | {x.get('base', '-')} | {bo:+g} | {ma:+g} | {tot} | {stato} | {ridotto(motivo or '-', 120)} |")
+    return [tab(["id", "negozio", "titolo", "voto base", "bonus", "malus", "totale", "esito", "motivo (bonus/malus o esclusione)"], righe)]
+
+
 def principale(a):
     da = a.da
     cont = carica("contatori")
@@ -269,10 +335,15 @@ def principale(a):
           f"- sub-agenti lanciati: {len(lanciati)}" + ("" if a.sequenziale or lanciati else " (nessuno)") + (" (ricerca sequenziale, senza sub-agenti)" if a.sequenziale else ""), ""]
     for tipo, desc, t in lanciati:
         L.append(f"  - {tipo}: {ridotto(desc, 100)}")
-    L += ["", "## Operazioni", tab(["negozio", "via di lettura", "letti", "idonei", "scarti (slim/fibre/polo/taglia/budget/colore/altro)", "pagine", "stop", "chiamate", "crediti Firecrawl", "durata (s)", "errore", "letto (car., stima)", "esito"], ops) if ops else "non disponibile: nessun file contatori", ""]
+    L += ["", "## Operazioni", tab(["negozio", "via di lettura", "letti", "idonei", "scarti (slim/fibre/polo/taglia/budget/colore/altro)", "pagine", "stop", "chiamate", "tentativi", "crediti Firecrawl", "costo Apify (USD)", "durata (s)", "errore", "letto (car., stima)", "esito"], ops) if ops else "non disponibile: nessun file contatori", ""]
     if tot:
         L += [f"- {tot}", ""]
     L += ["## Ripieghi", tab(["negozio", "ordine", "livello/strumento", "esito"], [x for x in rip if x.startswith("|")]) if any(x.startswith("|") for x in rip) else "nessuno", ""]
+
+    cand = leggi_json(os.path.join(a.contatori, "candidati.json")) if a.contatori else None
+    voti = leggi_voti(os.path.join(a.contatori, "voti.jsonl")) if a.contatori else None
+    L += ["## Filtri per negozio"] + sezione_filtri(cand) + [""]
+    L += ["## Voti"] + sezione_voti(voti) + [""]
 
     # --- controlli per negozio scelto
     ctrl = []
@@ -281,13 +352,15 @@ def principale(a):
             continue
         d = dati.get(k)
         chiamate = sum(1 for _, neg, _, az, _ in voci for r in az if r["neg"] == k and r["nome"] not in ("Agent", "Task")) + 0
+        durate = [v["dur"] for _, neg, _, _, v in voci[1:] if neg == k and v.get("dur")]
+        tempo = f"{sum(durate)} s (trascrizione)" if durate else (f"{d.get('durata')} s (contatori)" if d and d.get("durata", "-") != "-" else "non disponibile")
         if d is None:
             nota = ("FALLITO (non \"nessun risultato\"): file contatori assente: lo script non ha scritto in questa cartella o il sub-agente non ha chiuso con i contatori"
                     if chiamate else "file contatori assente e nessuna azione registrata: negozio non lanciato o trascrizione non trovata")
-            ctrl.append(f"| {nome_n} | MANCANTE | - | - | {chiamate} | {nota} |")
+            ctrl.append(f"| {nome_n} | MANCANTE | - | - | {chiamate} | {tempo} | {nota} |")
         else:
-            ctrl.append(f"| {nome_n} | presente | {d.get('idonei', '-')} | {d.get('altro', '-')} | {chiamate} | idonei = capi del tipo giusto; i capi di tipo sbagliato sono in scarti `altro`, non negli idonei |")
-    L += ["## Controlli per negozio", tab(["negozio", "file contatori", "idonei", "scarti altro (tipo sbagliato e simili)", "azioni nelle trascrizioni", "nota"], ctrl) if ctrl else "negozi scelti non indicati", ""]
+            ctrl.append(f"| {nome_n} | presente | {d.get('idonei', '-')} | {d.get('altro', '-')} | {chiamate} | {tempo} | idonei = capi del tipo giusto; i capi di tipo sbagliato sono in scarti `altro`, non negli idonei |")
+    L += ["## Controlli per negozio", tab(["negozio", "file contatori", "idonei", "scarti altro (tipo sbagliato e simili)", "azioni nelle trascrizioni", "tempo", "nota"], ctrl) if ctrl else "negozi scelti non indicati", ""]
 
     # --- azioni
     L += ["## Azioni"]
@@ -348,7 +421,7 @@ def main():
     except Exception as e:  # il log non deve mai bloccare la ricerca
         print(f"LOG non scritto: {type(e).__name__}: {e}")
         return 2
-    titolo = re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", a.titolo.lower().translate(str.maketrans("àèéìòù", "aeeiou")))).strip("-") or "ricerca"
+    titolo = re.sub(r"_+", "_", re.sub(r"[^a-z0-9]+", "_", a.titolo.lower().translate(str.maketrans("àèéìòù", "aeeiou")))).strip("_") or "ricerca"
     nome = f"{roma(inizio or datetime.now(timezone.utc)).strftime('%Y%m%d_%H%M')}_{titolo}.md"
     cartella, ripiego = cartella_destinazione(a.dest)
     for tentativo in range(2):
@@ -390,7 +463,14 @@ def autotest():
     cont.scrivi_file(str(cdir), "danjohn", [("esito", "ok"), ("risultati", "3"), ("idonei", "3"), ("altro", "4")])
     a = argparse.Namespace(titolo="maglione-blu", da="2026-12-18T14:30:00Z", contatori=str(cdir), param=["capo=maglione", "negozi=Dan John,Zara,Amazon", "taglia=L", "budget=90"],
                            risultati=3, sequenziale=False, dest="", dir=str(d / "proj"))
+    json.dump({"meta": {"negozi": {"danjohn": {"display": "Dan John", "totale": 7, "scartati": 4, "motivi": {"altro": 4}, "esito": "ok"}}, "avvisi": []},
+               "candidati": {"DJ01": {"negozio": "Dan John", "titolo": "Polo in lana", "scarti": ["polo"]}, "DJ02": {"negozio": "Dan John", "titolo": "Maglione blu", "scarti": []}}},
+              open(cdir / "candidati.json", "w"))
+    (cdir / "voti.jsonl").write_text(json.dumps({"id": "DJ02", "negozio": "Dan John", "titolo": "Maglione blu", "base": 8, "bonus": 1, "malus": -0.5, "motivo": "girocollo +1; doppione -0.5", "esito": "mostrato"}) + "\n"
+                                     + json.dumps({"id": "ZA03", "negozio": "Zara", "titolo": "Maglia", "base": 6, "esito": "escluso", "motivo_esclusione": "voto base sotto 7"}) + "\n")
     testo, _ = principale(a)
+    assert "## Filtri per negozio" in testo and "| DJ01 | Dan John | Polo in lana | polo |" in testo
+    assert "| DJ02 | Dan John | Maglione blu | 8 | +1 | -0.5 | 8.5 | mostrato |" in testo and "voto base sotto 7" in testo
     assert "- taglia: impostata" in testo and "- budget: impostata" in testo
     assert "--budget <impostato>" in testo and "price_to=<impostato>" in testo and "size=<impostato>" in testo
     assert "| Dan John | presente | 3 | 4 |" in testo and "| Amazon | MANCANTE" in testo
@@ -399,6 +479,7 @@ def autotest():
         print(testo)
     p = scrivi_nuovo(d / "out", "x.md", "a"); q = scrivi_nuovo(d / "out", "x.md", "b")
     assert p.name == "x.md" and q.name == "x_2.md"
+    assert "| Dan John | presente | 3 | 4 | 1 |" in testo
     print("autotest ok")
 
 
