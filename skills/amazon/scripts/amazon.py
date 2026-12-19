@@ -2,6 +2,8 @@
 """Cerca prodotti su amazon.it leggendo le pagine pubbliche, senza login. Solo libreria standard.
 Uso:
   amazon.py product <ASIN o URL /dp/>
+  amazon.py apify --file <dataset.json> [--taglia L] [--budget 100] [--tipo REGEX] [--escludi REGEX] [--limite 20] [--costo USD] [--contatori CARTELLA]
+        (legge i prodotti gia' scaricati con l'Actor Apify alfalfa/amazon-product-scraper; nessuna rete, nessun token)
   amazon.py cerca --query "maglione uomo lana" [--query ...] --taglia L --budget 100 \
         [--tipo REGEX] [--escludi REGEX] [--fibre 20] [--limite 20] [--max-schede 30] [--contatori CARTELLA]
 `cerca` stampa righe `titolo | prezzo | colori | composizione | taglia | vestibilita | link | immagine | collo | venditore | voto | recensioni`,
@@ -17,6 +19,7 @@ QUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(QUI, "..", "..", "doppelganger", "scripts"))
 sys.path.insert(0, os.path.join(QUI, "..", "..", "zalando", "scripts"))
 from doppelganger import UA
+from doppelganger import lista_taglie
 from zalando import Blocco, dispo, argomenti, chiudi, mancanti, motivo_scarto
 
 BASE = "https://www.amazon.it"
@@ -166,6 +169,120 @@ def cerca(a):
     return chiudi("amazon", "pagine pubbliche", ok, incompleti, sc, chiamate, letti, pagine, stop, errore, a.contatori)
 
 
+# ---------------------------------------------------------------- Apify (solo lettura di un file gia' scaricato)
+EN_IT = [(r"crew[- ]?neck|round[- ]?neck", "girocollo"), (r"turtle[- ]?neck|roll[- ]?neck|mock[- ]?neck|high[- ]?neck", "collo alto lupetto"),
+         (r"v[- ]?neck", "scollo a V"), (r"half[- ]?zip|1/4 zip|zip(?:per|ped)?\b", "zip"), (r"\bjumpers?\b|\bsweaters?\b", "maglione"),
+         (r"sweatshirt", "felpa"), (r"t-?shirt|\btee\b", "maglietta"), (r"cardigan", "cardigan"), (r"\bvest\b|waistcoat", "gilet"),
+         (r"hood(?:ed|ie)", "cappuccio"), (r"slim fit|slim", "slim"), (r"button(?:s|ed)?\b", "bottoni")]
+FIBRE_EN_IT = [(r"cotton", "cotone"), (r"polyester", "poliestere"), (r"acrylic", "acrilico"), (r"polyamide", "poliammide"),
+               (r"elastane|spandex", "elastan"), (r"wool", "lana"), (r"linen", "lino"), (r"silk", "seta"), (r"viscose", "viscosa")]
+
+
+def it(testo_en, tabella=EN_IT):
+    """Aggiunge i termini italiani che i filtri (regex italiane) si aspettano; l'originale resta."""
+    extra = [it_ for pat, it_ in tabella if re.search(pat, testo_en or "", re.I)]
+    return (testo_en or "") + (" " + " ".join(extra) if extra else "")
+
+
+def scheda_apify(x):
+    """Un prodotto dell'Actor -> stesso dizionario di scheda(). Taglie = quelle ELENCATE per il colore mostrato (stock per taglia: ignoto)."""
+    kv = lambda lista: {e.get("key"): e.get("value") for e in (lista or []) if isinstance(e, dict)}
+    attr, va = kv(x.get("attributes")), kv(x.get("variantAttributes"))
+    colore = next((va[k] for k in ("Colour", "Color", "Colour Name", "Color Name") if va.get(k)), "") or attr.get("Colour", "")
+    taglie = {}
+    for v in x.get("variantDetails") or []:
+        a = kv(v.get("attributes"))
+        c = next((a[k] for k in ("Colour", "Color", "Colour Name", "Color Name") if a.get(k)), "")
+        t = next((a[k] for k in ("Size", "Size Name") if a.get(k)), "")
+        if t and (not colore or c == colore):
+            taglie[str(t).upper()] = True
+    mio = next((va[k] for k in ("Size", "Size Name") if va.get(k)), "")
+    if mio:
+        taglie.setdefault(str(mio).upper(), True)
+    pr = (x.get("price") or {}).get("value")
+    lp = (x.get("listPrice") or {}).get("value")
+    titolo = x.get("title") or ""
+    marca = (x.get("brand") or "").strip()
+    senza_marca = re.sub(rf"^{re.escape(marca)}\s*", "", titolo, flags=re.I) if marca else titolo  # "Polo Club" non e' un polo
+    nome_filtri = it(senza_marca)
+    return {"nome": titolo, "nome_filtri": nome_filtri, "prezzo": float(pr) if pr is not None else None,
+            "listino": f"{lp:.2f}".replace(".", ",") + " €" if lp else "",
+            "composizione": it(attr.get("Fabric Type", ""), FIBRE_EN_IT) if re.search(r"\d\s*%|%\s*\d", attr.get("Fabric Type", "")) or
+            re.search(r"cotton|polyester|acrylic|wool|polyamide|viscose|linen|silk|elastane", attr.get("Fabric Type", ""), re.I) else "",
+            "collo": it(attr.get("Neck Style", "")), "vestibilita": it(attr.get("Fitting type", "")), "chiusura": it(attr.get("Closure Type", "")),
+            "taglie": taglie, "colore": colore, "venditore": (x.get("seller") or {}).get("name", "") if isinstance(x.get("seller"), dict) else (x.get("seller") or ""),
+            "voto": str(x.get("stars")).replace(".", ",") if x.get("stars") else "", "recensioni": str(x.get("reviewsCount") or ""),
+            "immagine": x.get("thumbnailImage") or "", "dettagli": bool(x.get("detailsComplete"))}
+
+
+def riga_apify(s, url, taglia):
+    elenco = ", ".join(sorted(s["taglie"]))
+    if not s["taglie"]:
+        disp = "da verificare"
+    elif taglia:
+        disp = ", ".join(f"{t} " + ("elencata" if t in s["taglie"] else "non elencata") for t in lista_taglie(taglia)) + f" (elencate: {elenco}; stock per taglia non verificato)"
+    else:
+        disp = f"elencate: {elenco}; stock per taglia non verificato"
+    prezzo = "da verificare" if s["prezzo"] is None else f"{s['prezzo']:.2f}"
+    campi = (s["nome"][:120], prezzo, s["colore"] or "-", s["composizione"] or "da verificare", disp, s["vestibilita"] or "non indicata", url,
+             s["immagine"] or "-", s["collo"] or "non indicato", s["venditore"] or "non indicato", s["voto"] or "-", s["recensioni"] or "-")
+    return " | ".join(str(x).replace("|", "/").replace("\n", " ").strip() for x in campi)
+
+
+def carica_apify(percorso):
+    dati = json.load(open(percorso, encoding="utf-8"))
+    if isinstance(dati, dict):  # involucri possibili: {"items": [...]} o {"data": {"items": [...]}}
+        dati = dati.get("items") or (dati.get("data") or {}).get("items") or []
+    if not isinstance(dati, list) or not dati or not all(isinstance(x, dict) and x.get("asin") for x in dati):
+        raise ValueError("file Apify vuoto o in formato non riconosciuto")
+    if not any((x.get("domain") or "amazon.it") == "amazon.it" and "amazon.it" in str(x.get("url", "")) for x in dati):
+        raise ValueError("i prodotti non vengono da amazon.it (negozio sbagliato nell'input dell'Actor)")
+    return dati
+
+
+def da_apify(a):
+    sc = dict(slim=0, fibre=0, polo=0, taglia=0, budget=0, colore=0, altro=0)
+    ok, incompleti, errore, visti, letti = [], [], None, set(), 0
+    stop = "finiti"
+    try:
+        dati = carica_apify(a.file)
+        for x in dati:
+            if x.get("isSponsored") or x["asin"] in visti:
+                continue
+            visti.add(x["asin"]); letti += 1
+            if len(ok) >= a.limite:
+                stop = "K"; break
+            s = scheda_apify(x)
+            url = f"{BASE}/dp/{x['asin']}"
+            motivo = motivo_scarto(s["nome_filtri"], s, a.escludi, a.fibre, a.budget, a.taglia, a.tipo)
+            if motivo:
+                sc[motivo] += 1; continue
+            if mancanti(s, a.taglia):
+                incompleti.append(f"{url} ({', '.join(mancanti(s, a.taglia))})")
+            ok.append((s["prezzo"] or 0.0, riga_apify(s, url, a.taglia)))
+        totale = sum(1 for x in dati if not x.get("isSponsored"))
+        con_dettagli = sum(1 for x in dati if x.get("detailsComplete"))
+    except (OSError, ValueError, KeyError) as e:
+        errore, stop, totale, con_dettagli = str(e), "errore", 0, 0
+    costo = a.costo if a.costo is not None else round(len(dati) * 0.00028 + con_dettagli * 0.0015, 4) if not errore else 0
+    if ok:
+        print("Prime: NON verificato su nessuna riga; verificarlo sui finalisti. Stock per taglia: non fornito da Apify (taglie solo elencate).")
+    via = f"Apify alfalfa/amazon-product-scraper ({'costo' if a.costo is not None else 'stima'} {costo} USD, {totale} prodotti, {con_dettagli} con dettagli)"
+    cod = chiudi("amazon", via, ok, incompleti, sc, 1, letti, 1, stop, errore, a.contatori)
+    return cod
+
+
+def argomenti_apify():
+    import argparse
+    ap = argparse.ArgumentParser(prog="amazon.py apify")
+    ap.add_argument("--file", required=True)
+    ap.add_argument("--taglia", default=""); ap.add_argument("--budget", type=float, default=1e9)
+    ap.add_argument("--tipo", default=""); ap.add_argument("--escludi", default=""); ap.add_argument("--fibre", type=int, default=20)
+    ap.add_argument("--limite", type=int, default=20); ap.add_argument("--costo", type=float, default=None)
+    ap.add_argument("--contatori", default="")
+    return ap.parse_args(sys.argv[2:])
+
+
 def autotest():
     """Senza rete."""
     li = lambda t, u: f'<li data-asin="B000000001" data-initiallyUnavailable="{u}"><span class="a-size-base swatch-title-text-display"> {t} </span></li>'
@@ -192,10 +309,27 @@ def autotest():
     assert scheda(page + "<div id=\"prodDetails\"><table><tr><th>Stile del colletto</th><td>Girocollo</td></tr></table></div>")["collo"] == "Paricollo"
     assert scheda('<span id="productTitle">m</span><div id="prodDetails"><table><tr><th>Stille del colletto</th><td>Scollo rotondo</td></tr></table></div>')["collo"] == "Scollo rotondo"
     assert motivo_scarto(s["nome"], s, "", 20, 2000, "") == "fibre"
+    ap = lambda **k: {"asin": "B0TEST0001", "title": "Marca Men's Crew Neck Sweater", "brand": "Marca", "price": {"value": 30.0}, "stars": 4.4, "reviewsCount": 10,
+                      "seller": {"name": "Amazon"}, "url": "https://www.amazon.it/dp/B0TEST0001", "domain": "amazon.it", "detailsComplete": True,
+                      "attributes": [{"key": "Fabric Type", "value": "100% cotton"}, {"key": "Neck Style", "value": "Crew Neck"}],
+                      "variantAttributes": [{"key": "Size", "value": "M"}, {"key": "Colour", "value": "Blue"}],
+                      "variantDetails": [{"attributes": [{"key": "Size", "value": "L"}, {"key": "Colour", "value": "Blue"}]},
+                                         {"attributes": [{"key": "Size", "value": "S"}, {"key": "Colour", "value": "Red"}]}], **k}
+    sa = scheda_apify(ap())
+    assert sa["taglie"] == {"L": True, "M": True} and sa["composizione"] == "100% cotton cotone" and "girocollo" in sa["nome_filtri"] and sa["prezzo"] == 30.0
+    assert motivo_scarto(sa["nome_filtri"], sa, "", 20, 100, "XL") == "taglia" and motivo_scarto(sa["nome_filtri"], sa, "", 20, 100, "L") is None
+    assert motivo_scarto(sa["nome_filtri"], sa, "girocollo", 20, 100, "") == "altro"
+    pc = scheda_apify(ap(title="Polo Club Knitted Jumper", brand="Polo Club"))
+    assert motivo_scarto(pc["nome_filtri"], pc, "", 20, 100, "") is None  # marca "Polo" non e' un polo
+    ac = scheda_apify(ap(attributes=[{"key": "Fabric Type", "value": "74% acrylic, 26% cotton"}]))
+    assert motivo_scarto(ac["nome_filtri"], ac, "", 20, 100, "") == "fibre"
+    assert scheda_apify(ap(attributes=[], variantDetails=[]))["composizione"] == ""
     print("autotest ok")
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "apify":
+        sys.exit(da_apify(argomenti_apify()))
     a = argomenti(30, autotest)
     if a.cmd == "cerca":
         sys.exit(cerca(a))
