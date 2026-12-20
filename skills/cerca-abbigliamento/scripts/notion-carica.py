@@ -12,13 +12,20 @@ Token: variabile d'ambiente NOTION_TOKEN (integrazione Notion con accesso ai dat
 Senza token lo script salta con un messaggio chiaro e uscita 0: la ricerca non fallisce.
 Database (id modificabili con NOTION_DB_RICERCHE, NOTION_DB_CAPI, NOTION_DB_GUARDAROBA).
 
+Foto: per ogni capo scarica l'immagine con una normale richiesta HTTP (se manca l'URL, legge og:image dalla pagina prodotto),
+la ridimensiona a max 1200 px (con Pillow, se installato), la carica come file Notion nella proprieta' Foto e come copertina.
+Se il download fallisce (403, anti-robot, timeout) il capo resta senza foto e la ricerca NON fallisce: nessun blocco viene aggirato.
+Link log: la proprieta' "Link log OneDrive" si riempie da sola col percorso del log (file://) e il percorso completo e' anche nella Nota.
+Riserva: se manca il token o Notion non risponde, stampa "NOTION NON CARICATO: ..." e copia voti.jsonl e candidati.json accanto al log
+(restano su OneDrive); uscita 0 se saltato per token mancante, 1 se errore.
+
 Cosa scrive: una riga in Ricerche (inizio, fine, versione plugin, budget, negozi, costo, token, voto, scarti per motivo
 come conteggio, nota) e una riga in Capi per ogni capo valutato (Mostrato o Escluso) con relazione alla ricerca.
 Gli scarti dei filtri restano solo un conteggio. La relazione col Guardaroba si imposta solo se il nome del capo
 corrisponde a una riga del database Guardaroba. Nessun dato del guardaroba viene salvato nel repo.
 Una ricerca gia' caricata (stesso titolo) non si ricarica, salvo --forza.
 Uscita: 0 ok o saltato; 1 errore di rete o di Notion."""
-import argparse, json, os, re, sys, time, unicodedata
+import argparse, io, json, os, re, shutil, sys, time, unicodedata, uuid
 import urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -246,8 +253,14 @@ def proprieta_capo(v, c, guardaroba, rel_ricerca):
     pr = num(c.get("prezzo_num") if c.get("prezzo_num") is not None else c.get("prezzo"))
     if pr is not None:
         p["Prezzo (€)"] = P_NUM(pr)
-    if isinstance(c.get("taglia"), str) and c["taglia"].strip():
-        p["Taglie"] = P_TESTO(c["taglia"])
+    taglie = v.get("taglie") or c.get("taglia")
+    if isinstance(taglie, list):
+        taglie = ", ".join(str(x) for x in taglie)
+    if isinstance(taglie, str) and taglie.strip():
+        p["Taglie"] = P_TESTO(taglie)
+    for chiave, campo in (("fit", "Fit"), ("colore", "Colore"), ("contesto", "Contesto")):
+        if v.get(chiave):
+            p[campo] = P_TESTO(v[chiave])
     if v.get("effetto"):
         p["Effetto sulla mia immagine"] = P_TESTO(v["effetto"])
     if v.get("rischi"):
@@ -275,6 +288,8 @@ def proprieta_capo(v, c, guardaroba, rel_ricerca):
         simile = m.group(1) if m else None
     if simile and guardaroba.get(norm(simile)):
         p["Capo simile in guardaroba"] = P_REL([guardaroba[norm(simile)]])
+    if v.get("presente") is not None or simile:
+        p["Presente nel guardaroba"] = P_CHECK(v["presente"] if v.get("presente") is not None else True)
     return p
 
 
@@ -307,22 +322,120 @@ class Notion:
                 raise ErroreNotion(0, str(e.reason))
 
 
+    def invia_file(self, dati, nome, tipo):
+        """Carica un file con l'API File Uploads di Notion: ritorna l'id del file_upload."""
+        up = self.chiama("POST", "/file_uploads", {"filename": nome, "content_type": tipo})
+        conf = "----cerca" + uuid.uuid4().hex
+        corpo = (f"--{conf}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{nome}\"\r\nContent-Type: {tipo}\r\n\r\n").encode() \
+            + dati + f"\r\n--{conf}--\r\n".encode()
+        req = urllib.request.Request(f"https://api.notion.com/v1/file_uploads/{up['id']}/send", data=corpo, method="POST",
+                                     headers={"Authorization": f"Bearer {self.token}", "Notion-Version": VERSIONE_API,
+                                              "Content-Type": f"multipart/form-data; boundary={conf}"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                resp.read()
+        except urllib.error.HTTPError as e:
+            raise ErroreNotion(e.code, e.read().decode(errors="replace")[:300])
+        except urllib.error.URLError as e:
+            raise ErroreNotion(0, str(e.reason))
+        time.sleep(self.pausa)
+        return up["id"]
+
+
 class ErroreNotion(Exception):
     def __init__(self, codice, dettaglio):
         super().__init__(f"Notion {codice}: {dettaglio}")
         self.codice = codice
 
 
-def crea_pagina(n, db, props, riprova_senza=()):
-    """Crea la pagina; se Notion rifiuta (400) una proprieta' facoltativa (es. URL non valido) la toglie e riprova."""
+def crea_pagina(n, db, props, riprova_senza=(), extra=None):
+    """Crea la pagina e ritorna (id, url). Se Notion rifiuta (400) una proprieta' facoltativa (URL non valido, foto)
+    la toglie, con l'eventuale copertina, e riprova."""
+    corpo = {"parent": {"database_id": db}, "properties": props}
+    corpo.update(extra or {})
     try:
-        return n.chiama("POST", "/pages", {"parent": {"database_id": db}, "properties": props})["id"]
+        r = n.chiama("POST", "/pages", corpo)
     except ErroreNotion as e:
         togliere = [k for k in riprova_senza if k in props]
-        if e.codice == 400 and togliere:
-            ridotte = {k: v for k, v in props.items() if k not in togliere}
-            return n.chiama("POST", "/pages", {"parent": {"database_id": db}, "properties": ridotte})["id"]
-        raise
+        if e.codice == 400 and (togliere or extra):
+            ridotto = {"parent": corpo["parent"], "properties": {k: v for k, v in props.items() if k not in togliere}}
+            r = n.chiama("POST", "/pages", ridotto)
+        else:
+            raise
+    return r["id"], r.get("url")
+
+
+UA = "Mozilla/5.0 (compatible; cerca-abbigliamento-notion/1.0)"
+MAX_BYTE = 15_000_000
+
+
+def scarica(url, timeout=20):
+    """Download normale (nessun aggiramento). Ritorna (bytes, content-type) o None."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "image/*,text/html;q=0.8"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            dati = resp.read(MAX_BYTE + 1)
+            return (dati, resp.headers.get_content_type()) if len(dati) <= MAX_BYTE else None
+    except Exception:
+        return None
+
+
+def og_image(link):
+    """URL di og:image dalla pagina prodotto (richiesta normale); None se non leggibile."""
+    r = scarica(link)
+    if not r or "html" not in r[1]:
+        return None
+    t = r[0][:400000].decode("utf-8", "ignore")
+    for m in re.finditer(r"<meta[^>]+>", t, re.I):
+        tag = m.group(0)
+        if re.search(r"(property|name)=[\"']og:image(:secure_url)?[\"']", tag, re.I):
+            u = re.search(r"content=[\"']([^\"']+)", tag, re.I)
+            if u:
+                return urllib.request.urljoin(link, u.group(1).replace("&amp;", "&"))
+    return None
+
+
+def foto_capo(c, ridimensiona=True):
+    """(bytes, nome, tipo, nota) della foto del capo, o (None, None, None, motivo). Max 1200 px se Pillow c'e'."""
+    url = c.get("immagine") if isinstance(c.get("immagine"), str) and str(c.get("immagine")).startswith("http") else None
+    if not url and c.get("link"):
+        url = og_image(c["link"])
+    if not url:
+        return None, None, None, "nessun URL foto"
+    r = scarica(url)
+    if not r or not r[1].startswith("image/"):
+        return None, None, None, "download non riuscito (blocco o errore)"
+    dati, tipo = r
+    nome = "capo" + (".jpg" if "jpeg" in tipo else "." + tipo.split("/")[1].split("+")[0])
+    if ridimensiona:
+        try:
+            from PIL import Image
+            im = Image.open(io.BytesIO(dati))
+            if max(im.size) > 1200:
+                im.thumbnail((1200, 1200))
+            if im.mode not in ("RGB", "L"):
+                im = im.convert("RGB")
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=85)
+            return buf.getvalue(), "capo.jpg", "image/jpeg", "ridimensionata"
+        except ImportError:
+            return dati, nome, tipo, "Pillow assente, originale"
+        except Exception:
+            return dati, nome, tipo, "originale"
+    return dati, nome, tipo, "originale"
+
+
+def carica_foto(n, c, titolo):
+    """Carica la foto su Notion. Ritorna (extra per la pagina, proprieta' Foto, nota). Mai eccezioni: senza foto il capo resta senza."""
+    dati, nome, tipo, nota = foto_capo(c)
+    if dati is None:
+        return None, None, nota
+    try:
+        fid = n.invia_file(dati, nome, tipo)
+    except ErroreNotion as e:
+        return None, None, f"upload non riuscito ({e.codice})"
+    f = {"type": "file_upload", "file_upload": {"id": fid}}
+    return {"cover": f}, {"files": [dict(f, name=(re.sub(r"[^A-Za-z0-9 ._-]", "", titolo)[:80] or "capo") + os.path.splitext(nome)[1])]}, nota
 
 
 def nomi_guardaroba(n, db):
@@ -374,30 +487,49 @@ def token_notion():
     return t
 
 
+def salva_riserva(a, motivo):
+    """Notion non e' stato scritto: copia voti.jsonl e candidati.json accanto al log (restano su OneDrive)."""
+    log = os.path.abspath(os.path.expanduser(a.log))
+    base = os.path.splitext(log)[0]
+    rimasti = [log]
+    if a.contatori:
+        for nome, suff in (("voti.jsonl", "_voti.jsonl"), ("candidati.json", "_candidati.json")):
+            src = os.path.join(os.path.expanduser(a.contatori), nome)
+            try:
+                shutil.copyfile(src, base + suff)
+                rimasti.append(base + suff)
+            except OSError:
+                pass
+    print(f"NOTION NON CARICATO: {motivo}. La ricerca non e' persa: restano {', '.join(rimasti)}. "
+          "Dillo all'utente a fine ricerca e mostra i risultati in chat.")
+
+
 def esegui(a, rete=None):
     if not os.path.isfile(os.path.expanduser(a.log)):
-        print(f"Notion: log non trovato: {a.log}")
+        print(f"NOTION NON CARICATO: log non trovato: {a.log}.")
         return 1
     r, cand = prepara(a)
     nome_file = os.path.basename(a.log)
+    percorso = os.path.abspath(os.path.expanduser(a.log))
     p_ric = proprieta_ricerca(r, a, nome_file)
-    if a.link_log:
-        p_ric["Link log OneDrive"] = P_URL(a.link_log)
-    elif a.log.startswith("/") or a.log.startswith("~"):
-        p_ric["Link log OneDrive"] = P_URL("file://" + urllib.request.pathname2url(os.path.abspath(os.path.expanduser(a.log))))
+    p_ric["Note"] = P_TESTO(p_ric["Note"]["rich_text"][0]["text"]["content"] + f" Percorso log: {percorso}")
+    p_ric["Link log OneDrive"] = P_URL(a.link_log or "file://" + urllib.request.pathname2url(percorso))
     if a.dry_run:
         print("Notion DRY-RUN: nessuna chiamata di rete.")
         print("RICERCA", json.dumps(p_ric, ensure_ascii=False))
         for v in r["voti"]:
-            print("CAPO", json.dumps(proprieta_capo(v, cand.get(v.get("id"), {}), {}, "<id ricerca>"), ensure_ascii=False))
+            c = cand.get(v.get("id"), {})
+            print("CAPO", json.dumps(proprieta_capo(v, c, {}, "<id ricerca>"), ensure_ascii=False))
+            print("  FOTO da", c.get("immagine") or (("og:image di " + c["link"]) if c.get("link") else "nessuna fonte"))
         print(f"Notion DRY-RUN: 1 ricerca, {len(r['voti'])} capi (relazioni Guardaroba non risolte in dry-run).")
         return 0
     token = token_notion()
     if not token:
-        print(f"Notion: saltato (NOTION_TOKEN non impostato e {FILE_TOKEN} assente). La ricerca non e' toccata.")
+        salva_riserva(a, f"NOTION_TOKEN non impostato e {FILE_TOKEN} assente")
         return 0
     n = rete or Notion(token)
     db_r, db_c, db_g = (os.environ.get(k, d) for k, d in (("NOTION_DB_RICERCHE", DB_RICERCHE), ("NOTION_DB_CAPI", DB_CAPI), ("NOTION_DB_GUARDAROBA", DB_GUARDAROBA)))
+    fatti = con_foto = 0
     try:
         if not a.forza and gia_caricata(n, db_r, r["titolo"]):
             print(f"Notion: ricerca gia' caricata ({r['titolo']}), niente da fare (--forza per ricaricare).")
@@ -407,15 +539,22 @@ def esegui(a, rete=None):
         except ErroreNotion as e:
             guardaroba = {}
             print(f"Notion: Guardaroba non letto ({e}); relazioni col guardaroba saltate.")
-        id_r = crea_pagina(n, db_r, p_ric, riprova_senza=("Link log OneDrive",))
-        fatti = 0
+        id_r, url_r = crea_pagina(n, db_r, p_ric, riprova_senza=("Link log OneDrive",))
         for v in r["voti"]:
-            crea_pagina(n, db_c, proprieta_capo(v, cand.get(v.get("id"), {}), guardaroba, id_r), riprova_senza=("Link prodotto", "Foto (URL)"))
+            c = cand.get(v.get("id"), {})
+            props = proprieta_capo(v, c, guardaroba, id_r)
+            extra, foto, nota = carica_foto(n, c, c.get("titolo") or v.get("titolo") or "capo")
+            if foto:
+                props["Foto"] = foto
+            crea_pagina(n, db_c, props, riprova_senza=("Link prodotto", "Foto (URL)", "Foto"), extra=extra)
             fatti += 1
+            con_foto += 1 if foto else 0
+            if not foto:
+                print(f"Notion: capo senza foto ({v.get('id')}): {nota}")
     except ErroreNotion as e:
-        print(f"Notion: errore ({e}). Ricerca e log non toccati.")
+        salva_riserva(a, f"errore Notion ({e}); caricati {fatti} capi" if fatti else f"errore Notion ({e})")
         return 1
-    print(f"Notion: caricata 1 ricerca e {fatti} capi.")
+    print(f"Notion: caricata 1 ricerca e {fatti} capi ({con_foto} con foto). Pagina: {url_r or 'non disponibile'}")
     return 0
 
 
@@ -488,11 +627,29 @@ def autotest():
                 return {"results": [{"id": "gid1", "properties": {"Nome": {"title": [{"plain_text": "MaglioneMarrone"}]}}}], "has_more": False}
             if corpo and "Link log OneDrive" in corpo["properties"] and s.rifiuta_url:
                 raise ErroreNotion(400, "url non valido")
-            return {"id": f"p{len(s.chiamate)}"}
+            return {"id": f"p{len(s.chiamate)}", "url": f"https://notion.so/p{len(s.chiamate)}"}
+        def invia_file(s, dati, nome, tipo):
+            s.chiamate.append(("FILE", nome, len(dati)))
+            return "fu1"
     import tempfile
     d = tempfile.mkdtemp()
     f = os.path.join(d, "20261219_2142_maglione.md")
     open(f, "w", encoding="utf-8").write(log)
+    # campi extra e foto (download finto: un capo con foto, uno bloccato 403)
+    v2 = dict(r["voti"][0], fit="regolare", colore="blu petrolio", contesto="ufficio", effetto="slancia", rischi="lana: lavaggio a mano",
+              taglie="L (3 pezzi), XL (esaurita)", presente=False, abbina_a=["Pantalone Blu"], abbinamenti=["Chino beige https://z/9"])
+    cx = proprieta_capo(v2, {}, {norm("Pantalone Blu"): "g2"}, None)
+    assert cx["Fit"]["rich_text"][0]["text"]["content"] == "regolare" and cx["Contesto"] and cx["Colore"] and cx["Taglie"]["rich_text"][0]["text"]["content"].startswith("L (3")
+    assert cx["Effetto sulla mia immagine"] and cx["Dettagli tecnici o rischi"] and cx["Presente nel guardaroba"]["checkbox"] is False
+    orig = globals()["scarica"]
+    globals()["scarica"] = lambda url, timeout=20: (b"\xff\xd8\xff", "image/jpeg") if "ok.jpg" in url else None
+    try:
+        fin0 = type("F", (), {"invia_file": lambda s, d, n_, t: "fu9"})()
+        ex, fo, nota = carica_foto(fin0, {"immagine": "https://z/ok.jpg"}, "Maglia 100% lana")
+        assert ex["cover"]["file_upload"]["id"] == "fu9" and fo["files"][0]["file_upload"]["id"] == "fu9"
+        assert carica_foto(fin0, {"immagine": "https://z/blocco.jpg"}, "x")[:2] == (None, None)
+    finally:
+        globals()["scarica"] = orig
     a2 = argparse.Namespace(log=f, contatori=None, budget=None, voto=None, dry_run=False, forza=False, link_log=None)
     os.environ["NOTION_TOKEN"] = "finto"
     fin = Finta()
@@ -501,12 +658,23 @@ def autotest():
     assert len(pagine) == 5  # ricerca (rifiutata e riprovata senza URL) + 3 capi
     assert sum(1 for x in pagine if x[2]["parent"]["database_id"] == DB_CAPI) == 3
     assert all("Link log OneDrive" not in x[2]["properties"] for x in pagine[1:2])
+    # riserva: senza token restano log e voti.jsonl accanto al log, con avviso chiaro
+    cd = os.path.join(d, "cont"); os.makedirs(cd)
+    open(os.path.join(cd, "voti.jsonl"), "w").write('{"id":"ZA08","esito":"mostrato"}\n')
+    a2.contatori = cd
     # senza token: salta senza errore
     del os.environ["NOTION_TOKEN"]
     FILE = globals()["FILE_TOKEN"]
     globals()["FILE_TOKEN"] = "/nonesiste/token"
     assert esegui(a2, fin) == 0
     globals()["FILE_TOKEN"] = FILE
+    assert os.path.isfile(os.path.join(d, "20261219_2142_maglione_voti.jsonl"))
+    # Notion non risponde: errore 1, riserva scritta
+    class Rotta:
+        def chiama(s, *x): raise ErroreNotion(0, "rete assente")
+    os.environ["NOTION_TOKEN"] = "finto"
+    assert esegui(a2, Rotta()) == 1
+    del os.environ["NOTION_TOKEN"]
     # dry-run: nessuna rete
     a2.dry_run = True
     assert esegui(a2, None) == 0
