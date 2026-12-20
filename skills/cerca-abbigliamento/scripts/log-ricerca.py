@@ -559,7 +559,7 @@ def autotest():
                "candidati": {"DJ01": {"negozio": "Dan John", "titolo": "Polo in lana", "scarti": ["polo"]}, "DJ02": {"negozio": "Dan John", "titolo": "Maglione blu", "scarti": []},
                           "DJ03": {"negozio": "Dan John", "titolo": "Maglione verde", "scarti": []}}},
               open(cdir / "candidati.json", "w"))
-    (cdir / "voti.jsonl").write_text(json.dumps({"id": "DJ02", "negozio": "Dan John", "titolo": "Maglione blu", "base": 8, "bonus": 1, "malus": -0.5, "motivo": "girocollo +1; doppione -0.5", "esito": "mostrato"}) + "\n"
+    (cdir / "voti.jsonl").write_text(json.dumps({"id": "DJ02", "negozio": "Dan John", "titolo": "Maglione blu", "base": 8, "bonus": 1, "malus": -1, "motivo": "girocollo +1; doppione di Maglione blu, malus -1", "esito": "mostrato"}) + "\n"
                                      + json.dumps({"id": "ZA03", "negozio": "Zara", "titolo": "Maglia", "base": 6, "esito": "escluso", "motivo_esclusione": "voto base sotto 7"}) + "\n")
     a.cartella, a.usd_eur, a.eur_credito = "", USD_EUR, EUR_CREDITO
     testo, _ = principale(a)
@@ -567,7 +567,7 @@ def autotest():
     assert "crediti Firecrawl contati dalle trascrizioni: 1" in testo and "## Costi (stima in euro)" in testo and "- Firecrawl: 1 crediti" in testo
     assert "0 / contati 0" in testo and "non misurato" in testo
     assert "## Filtri per negozio" in testo and "| DJ01 | Dan John | Polo in lana | polo |" in testo
-    assert "| DJ02 | Dan John | Maglione blu | 8 | +1 | -0.5 | 8.5 | mostrato |" in testo and "voto base sotto 7" in testo
+    assert "| DJ02 | Dan John | Maglione blu | 8 | +1 | -1 | 8 | mostrato |" in testo and "voto base sotto 7" in testo
     assert "- taglia: impostata" in testo and "- budget: impostata" in testo
     assert "--budget <impostato>" in testo and "price_to=<impostato>" in testo and "size=<impostato>" in testo
     assert "| Dan John | presente | 3 | 4 |" in testo and "| Amazon | MANCANTE" in testo
