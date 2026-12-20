@@ -6,7 +6,8 @@ Solo libreria standard, nessuna rete.
 Uso:
   filtra.py <cartella> --budget 100 --taglia L --taglia XL [--tipo REGEX] [--escludi REGEX] [--colori 'beige,tortora,...']
         [--fibre 20] [--negozi 'Zara,Spada Roma,Dan John'] [--profilo maglione] [--sintetico-ignoto tieni|scarta]
-        [--out candidati.json] [--tutti]
+        [--out candidati.json] [--contatori CARTELLA] [--tutti]
+  filtra.py verifica <cartella> [--voti voti.jsonl]
   filtra.py autotest
 
 Input: <cartella>/<negozio>.jsonl (una riga JSON per candidato: negozio, titolo, prezzo, colore, composizione, taglia,
@@ -21,6 +22,9 @@ Composizione: `verificata` (percentuali che sommano 95-105), `nominale` (solo no
 `non_verificata` (assente, "da verificare", illeggibile). Solo `verificata` con 0% puo' risultare "senza fibre
 sintetiche"; negli altri casi il capo resta e va riletto se arriva tra i finalisti (campo `rileggere`).
 Fibre non naturali nominate senza percentuali (es. "Lana, Acrilico"): `sintetico: presente, quota ignota`, mai "no".
+--contatori: copia candidati.json anche nella cartella dei contatori, dove lo cerca il log (di solito e' la stessa cartella).
+`verifica`: elenca gli idonei di candidati.json senza una riga in voti.jsonl (ogni idoneo deve finire con un voto o con uno
+scarto motivato): uscita 1 se ce n'e' qualcuno, cosi' nessun idoneo sparisce.
 Uscita: 0 ok. Stampa i sopravvissuti, gli scarti per negozio (stesse chiavi di contatori.py) e una riga ESITO per negozio:
 ok | nessun risultato | PARZIALE | FALLITO | SALTATO."""
 import argparse, glob, json, os, re, sys, unicodedata
@@ -260,6 +264,10 @@ def esegui(o):
                 avvisi=[f"{sg}: {x['esito']}" for sg, x in riepilogo.items() if x["esito"].startswith(("FALLITO", "PARZIALE", "SALTATO"))] + avvisi)
     out = o.out or os.path.join(o.cartella, "candidati.json")
     json.dump({"meta": meta, "candidati": cand}, open(out, "w", encoding="utf-8"), ensure_ascii=False)
+    if o.contatori:
+        os.makedirs(o.contatori, exist_ok=True)
+        if os.path.abspath(os.path.dirname(out)) != os.path.abspath(o.contatori):
+            json.dump({"meta": meta, "candidati": cand}, open(os.path.join(o.contatori, "candidati.json"), "w", encoding="utf-8"), ensure_ascii=False)
     return cand, riepilogo, out
 
 
@@ -298,6 +306,7 @@ def opzioni(argv):
     ap.add_argument("--profilo", default="", choices=("", "maglione"))
     ap.add_argument("--sintetico-ignoto", default="tieni", choices=("tieni", "scarta"))
     ap.add_argument("--out", default="")
+    ap.add_argument("--contatori", default="")
     ap.add_argument("--tutti", action="store_true")
     o = ap.parse_args(argv)
     o.taglie = lista_taglie(o.taglia)
@@ -308,6 +317,41 @@ def opzioni(argv):
         o.fisse = FISSE_MAGLIONE
     o.escludi = norm(o.escludi)
     return o
+
+
+def verifica(argv):
+    """Idonei senza esito: ogni idoneo deve avere una riga in voti.jsonl (voto o scarto con motivo)."""
+    ap = argparse.ArgumentParser(prog="filtra.py verifica")
+    ap.add_argument("cartella")
+    ap.add_argument("--voti", default="")
+    o = ap.parse_args(argv)
+    try:
+        cand = json.load(open(os.path.join(o.cartella, "candidati.json"), encoding="utf-8"))["candidati"]
+    except (OSError, ValueError, KeyError):
+        print("ERRORE: candidati.json assente o non valido: lancia prima filtra.py")
+        return 2
+    voti = set()
+    try:
+        for riga in open(o.voti or os.path.join(o.cartella, "voti.jsonl"), encoding="utf-8"):
+            try:
+                voti.add(json.loads(riga).get("id"))
+            except (ValueError, AttributeError):
+                pass
+    except OSError:
+        pass
+    idonei = [c for c in cand.values() if not c["scarti"]]
+    senza = [c for c in idonei if c["id"] not in voti]
+    per = {}
+    for c in idonei:
+        d = per.setdefault(c.get("negozio", "-"), [0, 0])
+        d[0] += 1
+        d[1] += c["id"] in voti
+    for n, (tot, ok) in sorted(per.items()):
+        print(f"{n}: {tot} idonei, {ok} con esito")
+    for c in senza:
+        print(f"SENZA ESITO: {c['id']} | {str(c.get('titolo', ''))[:60]}")
+    print("OK: ogni idoneo ha un esito" if not senza else f"MANCANO {len(senza)} esiti: scrivi voto o scarto motivato in voti.jsonl")
+    return 1 if senza else 0
 
 
 def autotest():
@@ -377,12 +421,28 @@ def autotest():
     assert rie["vinted"]["idonei"] == 1 and rie["ovs"]["esito"] == "nessun risultato (file vuoto)"
     assert rie["danjohn"]["esito"].startswith("nessun risultato (letti 9") and rie["amazon"]["esito"].startswith("FALLITO")
     assert cand["VI01"]["sintetico"] == "presente, quota ignota"
+    # verifica: ogni idoneo deve avere un esito, Vinted e Doppelganger compresi
+    d3 = tempfile.mkdtemp()
+    for neg, n in (("Vinted", 3), ("Doppelganger", 2)):
+        with open(os.path.join(d3, neg.lower() + ".jsonl"), "w") as f:
+            for i in range(n):
+                f.write(json.dumps(dict(negozio=neg, titolo=f"Maglione {i}", prezzo=10, colore="beige", composizione="100% lana",
+                                        taglia="L disponibile", stato="Ottimo", link="u")) + "\n")
+    o3 = opzioni([d3, "--negozi", "Vinted,Doppelganger", "--taglia", "L", "--profilo", "maglione", "--colori", "beige", "--contatori", os.path.join(d3, "cont")])
+    c3, r3, out3 = esegui(o3)
+    assert os.path.isfile(os.path.join(d3, "cont", "candidati.json")) and r3["vinted"]["idonei"] == 3 and r3["doppelganger"]["idonei"] == 2
+    open(os.path.join(d3, "voti.jsonl"), "w").write(json.dumps({"id": "VI01"}) + "\n" + json.dumps({"id": "DP01"}) + "\n")
+    assert verifica([d3]) == 1
+    open(os.path.join(d3, "voti.jsonl"), "a").write("".join(json.dumps({"id": i}) + "\n" for i in ("VI02", "VI03", "DP02")))
+    assert verifica([d3]) == 0
     print("autotest ok")
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["autotest"]:
         autotest()
+    elif sys.argv[1:2] == ["verifica"]:
+        sys.exit(verifica(sys.argv[2:]))
     else:
         o = opzioni(sys.argv[1:])
         if not os.path.isdir(o.cartella):

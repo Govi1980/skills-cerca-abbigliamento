@@ -20,6 +20,8 @@ CACHE = os.path.join(tempfile.gettempdir(), f"spadaroma_catalogo_{os.getuid()}.j
 TTL = 3600
 MAX_PAGINE = 8
 
+T0 = time.time()
+
 
 def errore(msg):
     print(f"ERRORE: {msg}")
@@ -106,6 +108,8 @@ def fibre(desc):
 
 def scrivi_contatori(cartella, coppie):
     """Formato fisso chiave=valore, uno per riga (vedi cerca-abbigliamento/scripts/contatori.py)."""
+    if os.path.isfile(cartella):  # idempotente: mai Errno 17 se la cartella e' un file esistente
+        cartella = os.path.join(os.path.dirname(cartella), "contatori")
     os.makedirs(cartella, exist_ok=True)
     tmp = os.path.join(cartella, f".spadaroma.{os.getpid()}")
     with open(tmp, "w", encoding="utf-8") as f:
@@ -199,7 +203,7 @@ def main():
                          ("chiamate", chiamate), ("crediti", 0), ("letti", letti), ("idonei", len(ok))]
                          + [(k, v) for k, v in sc.items()]
                          + [("pagine", chiamate), ("stop", "K" if len(ok) >= a.limite else "finiti"),
-                            ("errore", "-"), ("ripieghi", "-"), ("letto", 0)])
+                            ("errore", "-"), ("ripieghi", "-"), ("letto", 0), ("durata", int(time.time() - T0))])
     print(f"ESITO: {stato}, {min(len(ok), a.limite)} risultati, via products.json, {chiamate} chiamate"
           f"{' (cache)' if cache else ''}, 0 crediti | contatori: letti {letti}, idonei {len(ok)}, "
           f"scarti slim {sc['slim']} fibre {sc['fibre']} polo {sc['polo']} taglia {sc['taglia']} "

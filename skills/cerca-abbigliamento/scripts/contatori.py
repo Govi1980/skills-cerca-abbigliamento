@@ -34,11 +34,25 @@ def valida(k, v):
     return v.strip() or "-"
 
 
+def risolvi_cartella(cartella, crea=True):
+    """Idempotente: crea la cartella se manca; se esiste come FILE (es. cont.txt: errore Errno 17 del 19 dic) non fallisce.
+    Un file con una sola riga che e' una cartella esistente la indica; altrimenti si usa `<cartella del file>/contatori`."""
+    if os.path.isfile(cartella):
+        try:
+            riga = open(cartella, encoding="utf-8").read().strip().splitlines()
+        except OSError:
+            riga = []
+        cartella = riga[0].strip() if len(riga) == 1 and os.path.isdir(riga[0].strip()) else os.path.join(os.path.dirname(cartella), "contatori")
+    if crea:
+        os.makedirs(cartella, exist_ok=True)
+    return cartella
+
+
 def scrivi_file(cartella, negozio, coppie):
     """Usata anche dagli script dei negozi (copia identica del formato)."""
     if not NEGOZIO.match(negozio):
         raise ValueError("nome negozio: minuscolo, senza spazi")
-    os.makedirs(cartella, exist_ok=True)
+    cartella = risolvi_cartella(cartella)
     righe = [f"{k}={valida(k, v)}" for k, v in coppie]
     tmp = os.path.join(cartella, f".{negozio}.{os.getpid()}")
     with open(tmp, "w", encoding="utf-8") as f:
@@ -83,6 +97,7 @@ def riga_esito(neg, d):
 
 
 def somma(cartella, log):
+    cartella = risolvi_cartella(cartella, crea=False)
     if not os.path.isdir(cartella):
         print("non disponibile: cartella contatori assente")
         return 0
@@ -134,7 +149,7 @@ def main(argv):
                     raise ValueError(f"atteso chiave=valore: {a}")
                 coppie.append((k, v))
             scrivi_file(argv[1], argv[2], coppie)
-            print(f"scritto {argv[1]}/{argv[2]}.txt")
+            print(f"scritto {risolvi_cartella(argv[1])}/{argv[2]}.txt")
             return 0
         if len(argv) in (2, 3) and argv[0] == "somma":
             return somma(argv[1], "--log" in argv[2:])

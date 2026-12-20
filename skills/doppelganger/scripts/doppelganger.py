@@ -10,7 +10,22 @@ piu' una riga ESITO con i contatori (il principale lo lancia senza sub-agente). 
 non filtrati: il confronto con la palette lo fa il chiamante. Con --contatori scrive CARTELLA/doppelganger.txt
 nel formato fisso di cerca-abbigliamento/scripts/contatori.py.
 """
-import argparse, html, json, os, re, sys, urllib.parse, urllib.request
+import argparse, html, json, os, re, sys, time, urllib.parse, urllib.request
+
+T0 = time.time()  # avvio del processo: gli script dei negozi scrivono `durata` (secondi) nei contatori
+
+
+def cartella_contatori(c):
+    """Cartella dei contatori, idempotente: se `c` e' un file esistente (errore Errno 17 del 19 dic) non fallisce.
+    Un file con una sola riga che e' una cartella esistente la indica; altrimenti si usa `<cartella del file>/contatori`."""
+    if os.path.isfile(c):
+        try:
+            riga = open(c, encoding="utf-8").read().strip().splitlines()
+        except OSError:
+            riga = []
+        c = riga[0].strip() if len(riga) == 1 and os.path.isdir(riga[0].strip()) else os.path.join(os.path.dirname(c), "contatori")
+    os.makedirs(c, exist_ok=True)
+    return c
 from concurrent.futures import ThreadPoolExecutor
 
 BASE = "https://www.doppelganger.it"
@@ -209,10 +224,10 @@ def cerca(a):
           f"idonei {len(ok)}, scarti slim {sc['slim']} fibre {sc['fibre']} polo {sc['polo']} taglia {sc['taglia']} budget {sc['budget']} "
           f"colore {sc['colore']} altro {sc['altro']}, pagine {len(a.query)}, stop {stop}")
     if a.contatori:
-        os.makedirs(a.contatori, exist_ok=True)
+        a.contatori = cartella_contatori(a.contatori)
         coppie = [("esito", stato), ("risultati", len(ok)), ("via", "Salesforce JSON"), ("chiamate", chiamate), ("crediti", 0),
                   ("letti", letti), ("idonei", len(ok))] + list(sc.items()) + [("pagine", len(a.query)), ("stop", stop),
-                  ("errore", "-"), ("ripieghi", "-"), ("letto", 0)]
+                  ("errore", "-"), ("ripieghi", "-"), ("letto", 0), ("durata", int(time.time() - T0))]
         tmp = os.path.join(a.contatori, f".doppelganger.{os.getpid()}")
         with open(tmp, "w", encoding="utf-8") as f:
             f.write("\n".join(f"{k}={v}" for k, v in coppie) + "\n")
