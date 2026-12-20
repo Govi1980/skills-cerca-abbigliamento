@@ -12,7 +12,7 @@ Al primo 403/429 o CAPTCHA si ferma: nessun nuovo tentativo, nessun aggiramento.
 import argparse, html, json, os, re, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import UA, fibre_non_naturali, lista_taglie
+from doppelganger import T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie
 
 BASE = "https://www.zalando.it"
 JINA = "https://r.jina.ai/"
@@ -156,10 +156,10 @@ def chiudi(negozio, via, ok, incompleti, sc, chiamate, letti, pagine, stop, erro
           f"idonei {len(ok)}, scarti slim {sc['slim']} fibre {sc['fibre']} polo {sc['polo']} taglia {sc['taglia']} "
           f"budget {sc['budget']} colore {sc['colore']} altro {sc['altro']}, pagine {pagine}, stop {stop}")
     if contatori:
-        os.makedirs(contatori, exist_ok=True)
+        contatori = cartella_contatori(contatori)
         coppie = [("esito", stato), ("risultati", len(ok)), ("via", via), ("chiamate", chiamate), ("crediti", 0),
                   ("letti", letti), ("idonei", len(ok))] + list(sc.items()) + [("pagine", pagine), ("stop", stop),
-                  ("errore", (errore or "-").replace("|", "/").replace("\n", " ")), ("ripieghi", "-"), ("letto", 0)]
+                  ("errore", (errore or "-").replace("|", "/").replace("\n", " ")), ("ripieghi", "-"), ("letto", 0), ("durata", int(time.time() - T0))]
         with open(os.path.join(contatori, negozio + ".txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(f"{k}={v}" for k, v in coppie) + "\n")
     return 2 if errore else 3 if incompleti else 0

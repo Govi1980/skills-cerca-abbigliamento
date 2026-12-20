@@ -13,7 +13,7 @@ import argparse, json, os, re, sys, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import UA, fibre_non_naturali, lista_taglie
+from doppelganger import T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie
 
 BASE = "https://www.ovs.it"
 API = BASE + "/on/demandware.store/Sites-ovs-Site/it_IT/ProductApi-Product"
@@ -123,10 +123,10 @@ def cerca(a):
           f"idonei {len(ok)}, scarti slim {sc['slim']} fibre {sc['fibre']} polo {sc['polo']} taglia {sc['taglia']} "
           f"budget {sc['budget']} colore {sc['colore']} altro {sc['altro']}, pagine {len(a.query)}, stop {stop}")
     if a.contatori:
-        os.makedirs(a.contatori, exist_ok=True)
+        a.contatori = cartella_contatori(a.contatori)
         coppie = [("esito", stato), ("risultati", len(ok)), ("via", "ProductApi"), ("chiamate", chiamate), ("crediti", 0),
                   ("letti", letti), ("idonei", len(ok))] + list(sc.items()) + [("pagine", len(a.query)), ("stop", stop),
-                  ("errore", "-"), ("ripieghi", "-"), ("letto", 0)]
+                  ("errore", "-"), ("ripieghi", "-"), ("letto", 0), ("durata", int(__import__("time").time() - T0))]
         with open(os.path.join(a.contatori, "ovs.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(f"{k}={v}" for k, v in coppie) + "\n")
 

@@ -7,12 +7,13 @@ Uso:
   log-ricerca.py --titolo "maglione-blu" --da 2026-12-18T14:30:00Z --contatori CARTELLA \
       [--param capo=maglione] [--param genere=uomo] [--param negozi=Zara,OVS] [--param colori='2 - blu, navy'] \
       [--param esclusioni=...] [--param specifiche=si|no] [--param taglia=si|no] [--param budget=si|no] \
-      [--param priorita=...] [--param principi=...] [--param output=tabella|grezzo] [--risultati N] [--sequenziale] [--dest CARTELLA] [--dir ~/.claude/projects]
+      [--param priorita=...] [--param principi=...] [--param output=tabella|grezzo] [--param apify='<stato>'] [--cartella CARTELLA_JSONL]
+      [--risultati N] [--sequenziale] [--dest CARTELLA] [--dir ~/.claude/projects] [--usd-eur 0.85] [--eur-credito 0.0045]
 
 Cartella di destinazione, in ordine: --dest; OneDrive 7.Claude/3.GuardaRoba/2.LogFileRicerche; ripiego
 7.Claude/3.GuardaRoba/1.ConsulenteImmagine/ricerca; ultimo ripiego ~/cerca-abbigliamento-log.
 Nome: yyyymmdd_hhmm_nome_ricerca.md (trattini bassi nel nome della ricerca) (ora Europe/Rome dell'inizio ricerca); mai sovrascrive (_2, _3, ...).
-Legge anche, nella cartella contatori: candidati.json (scritto da filtra.py: scarti con motivo) e voti.jsonl
+Legge anche, nella cartella contatori (e, se diversa, in --cartella): candidati.json (scritto da filtra.py: scarti con motivo) e voti.jsonl
 (scritto dal principale al passo 5: una riga JSON per capo valutato, vedi references/log.md). Dato assente = "non disponibile".
 Stampa una riga: `LOG: <percorso>` (cartella normale) oppure `LOG ripiego: <percorso> (<motivo>)`,
 oppure `LOG non scritto: <motivo>` (uscita 2). Taglia e budget non compaiono mai (solo "impostato").
@@ -28,7 +29,13 @@ NEGOZI = {"spadaroma": "Spada Roma", "danjohn": "Dan John", "doppelganger": "Dop
           "zalando": "Zalando", "amazon": "Amazon", "vinted": "Vinted", "zara": "Zara", "ovs": "OVS"}
 SCRIPT = re.compile(r"\b(spadaroma|ovs|vinted|zalando|danjohn|amazon|doppelganger)\.py\b")
 RIDOTTI = (re.compile(r"(--(?:taglia|budget)[ =])\S+"), re.compile(r"\b((?:price_to|price_from|size_ids?(?:\[\])?|size|taglia|budget)=)[^&\s\"']+"))
-CHIAVI_PARAM = ("capo", "genere", "negozi", "colori", "esclusioni", "specifiche", "priorita", "principi", "output", "log", "taglia", "budget")
+CHIAVI_PARAM = ("capo", "genere", "negozi", "colori", "esclusioni", "specifiche", "priorita", "principi", "output", "log", "taglia", "budget", "apify")
+# Tariffe INDICATIVE per il costo in euro del log (stime, non fatture): si cambiano con --usd-eur e --eur-credito.
+USD_EUR = 0.85
+EUR_CREDITO = 0.0045
+DOMINI = (("spadaroma", r"spadaroma"), ("danjohn", r"danjohn"), ("doppelganger", r"doppelganger"), ("decathlon", r"decathlon"),
+          ("zalando", r"zalando"), ("amazon", r"amazon\."), ("vinted", r"vinted"), ("zara", r"zara\.com"), ("ovs", r"ovs\.it"))
+CREDITI_FIRECRAWL = {"firecrawl_scrape": 1, "firecrawl_search": 2, "firecrawl_map": 1, "firecrawl_crawl": 1}
 
 
 def carica(nome):
@@ -106,6 +113,11 @@ def negozio_da(nome, i, primo):
         m = SCRIPT.search(i.get("command", ""))
         if m:
             return m.group(1)
+    if primo == "-" and "firecrawl" in nome:
+        t = json.dumps(i, ensure_ascii=False).lower()
+        for k, rx in DOMINI:
+            if re.search(rx, t):
+                return k
     return primo
 
 
@@ -251,6 +263,48 @@ def sezione_voti(voti):
     return [tab(["id", "negozio", "titolo", "voto base", "bonus", "malus", "totale", "esito", "motivo (bonus/malus o esclusione)"], righe)]
 
 
+def crediti_firecrawl(voci):
+    """Crediti Firecrawl CONTATI dalle trascrizioni (principale e sub-agenti), per negozio: {negozio: crediti}.
+    scrape/map/crawl = 1 a chiamata, search = 2 (stima minima: formati speciali e agent costano di piu')."""
+    c = {}
+    for _, _, _, az, _ in voci:
+        for r in az:
+            nome = r["nome"].split("__")[-1]
+            if "firecrawl" in r["nome"] and nome in CREDITI_FIRECRAWL:
+                c[r["neg"]] = c.get(r["neg"], 0) + CREDITI_FIRECRAWL[nome]
+            elif "firecrawl" in r["nome"] and nome.startswith("firecrawl_") and nome not in ("firecrawl_feedback",):
+                c[r["neg"]] = c.get(r["neg"], 0) + 1
+    return c
+
+
+def sezione_copertura(cand, voti, grezzo):
+    """Ogni idoneo di filtra.py deve avere un esito: voto (mostrato) o scarto con motivo (escluso)."""
+    if not cand or "candidati" not in cand:
+        return []
+    idonei = {cid: c for cid, c in cand["candidati"].items() if not c.get("scarti")}
+    if voti is None:
+        if grezzo:
+            return [f"- output grezzo: voti non previsti; idonei del filtro: {len(idonei)}"]
+        return [f"- ATTENZIONE: voti.jsonl assente: nessuno dei {len(idonei)} idonei ha un esito"]
+    valutati = {x.get("id") for x in voti}
+    per = {}
+    for cid, c in idonei.items():
+        d = per.setdefault(c.get("negozio", "-"), [0, 0, []])
+        d[0] += 1
+        if cid in valutati:
+            d[1] += 1
+        else:
+            d[2].append(cid)
+    righe = [f"| {n} | {d[0]} | {d[1]} | {len(d[2])} | {', '.join(d[2]) or '-'} |" for n, d in sorted(per.items())]
+    mancanti = sum(len(d[2]) for d in per.values())
+    L = ["", "### Copertura: ogni idoneo ha un esito", tab(["negozio", "idonei", "con esito (voto o scarto)", "SENZA ESITO", "id senza esito"], righe)]
+    L.append("- " + (f"ATTENZIONE: {mancanti} idonei senza esito (nessun voto, nessuno scarto con motivo): sono spariti dal risultato" if mancanti else "tutti gli idonei hanno un esito"))
+    ignoti = sorted(valutati - set(cand["candidati"]) - {None})
+    if ignoti:
+        L.append(f"- voti con id non presente nel filtro: {', '.join(ignoti)}")
+    return L
+
+
 def principale(a):
     da = a.da
     cont = carica("contatori")
@@ -307,6 +361,27 @@ def principale(a):
         return [x for x in r if x.startswith("|") or x == "nessuno"]
 
     ops = blocco("OPERAZIONI", "RIPIEGHI")
+    contati = crediti_firecrawl(voci)
+    tempi_neg = {}
+    for _, neg_, _, _, v_ in voci[1:]:
+        if neg_ != "-" and v_.get("dur"):
+            tempi_neg[neg_] = tempi_neg.get(neg_, 0) + v_["dur"]
+    righe_ops, usd_tot, neg_viste = [], 0.0, set()
+    for riga in ops:
+        c = [x.strip() for x in riga.strip().strip("|").split("|")]
+        if len(c) == 15:
+            k = c[0]
+            neg_viste.add(k)
+            c[9] = f"{c[9]} / contati {contati.get(k, 0)}"
+            m_ = re.match(r"([0-9.]+)", c[10])
+            usd_tot += float(m_.group(1)) if m_ else 0.0
+            if c[11] == "-":
+                c[11] = f"{tempi_neg[k]} (trascrizione)" if k in tempi_neg else "non misurato"
+            riga = "| " + " | ".join(c) + " |"
+        righe_ops.append(riga)
+    ops = righe_ops
+    crediti_tot = sum(contati.values())
+    dichiarati = next((int(m_.group(1)) for m_ in [re.search(r"crediti Firecrawl (\d+)", next((x for x in out if x.startswith("TOTALE")), ""))] if m_), None)
     rip = [x for x in out[out.index("RIPIEGHI") + 1:] if x.startswith("|") or x == "nessuno"] if "RIPIEGHI" in out else []
     tot = next((x for x in out if x.startswith("TOTALE")), "")
 
@@ -335,15 +410,27 @@ def principale(a):
           f"- sub-agenti lanciati: {len(lanciati)}" + ("" if a.sequenziale or lanciati else " (nessuno)") + (" (ricerca sequenziale, senza sub-agenti)" if a.sequenziale else ""), ""]
     for tipo, desc, t in lanciati:
         L.append(f"  - {tipo}: {ridotto(desc, 100)}")
-    L += ["", "## Operazioni", tab(["negozio", "via di lettura", "letti", "idonei", "scarti (slim/fibre/polo/taglia/budget/colore/altro)", "pagine", "stop", "chiamate", "tentativi", "crediti Firecrawl", "costo Apify (USD)", "durata (s)", "errore", "letto (car., stima)", "esito"], ops) if ops else "non disponibile: nessun file contatori", ""]
+    L += ["", "## Operazioni", tab(["negozio", "via di lettura", "letti", "idonei", "scarti (slim/fibre/polo/taglia/budget/colore/altro)", "pagine", "stop", "chiamate", "tentativi", "crediti Firecrawl (dichiarati / contati)", "costo Apify (USD)", "durata (s)", "errore", "letto (car., stima)", "esito"], ops) if ops else "non disponibile: nessun file contatori", ""]
     if tot:
         L += [f"- {tot}", ""]
+    if voci:
+        L += [f"- crediti Firecrawl contati dalle trascrizioni: {crediti_tot}" + (f" (dichiarati nei contatori: {dichiarati})" if dichiarati is not None else "") + " (scrape=1, search=2: stima minima)"]
+        if dichiarati is not None and dichiarati != crediti_tot:
+            L += [f"- ATTENZIONE: crediti dichiarati ({dichiarati}) diversi da quelli contati ({crediti_tot}): valgono i contati"]
+        L += [""]
+    eur_fc, eur_ap = crediti_tot * a.eur_credito, usd_tot * a.usd_eur
+    L += ["## Costi (stima in euro)",
+          f"- Firecrawl: {crediti_tot} crediti × {a.eur_credito:g} € = {eur_fc:.2f} €",
+          f"- Apify: {usd_tot:.3f} USD × {a.usd_eur:g} = {eur_ap:.2f} €" + ("" if usd_tot else " (nessun costo registrato: Apify non usato o costo non passato con --costo)"),
+          f"- TOTALE: {eur_fc + eur_ap:.2f} €",
+          f"- tariffe indicative (non fatture): 1 credito Firecrawl = {a.eur_credito:g} €, 1 USD = {a.usd_eur:g} €; si cambiano con --eur-credito e --usd-eur. Gli altri strumenti non hanno costo per crediti.", ""]
     L += ["## Ripieghi", tab(["negozio", "ordine", "livello/strumento", "esito"], [x for x in rip if x.startswith("|")]) if any(x.startswith("|") for x in rip) else "nessuno", ""]
 
-    cand = leggi_json(os.path.join(a.contatori, "candidati.json")) if a.contatori else None
-    voti = leggi_voti(os.path.join(a.contatori, "voti.jsonl")) if a.contatori else None
+    cartelle = [x for x in (a.contatori, a.cartella) if x]
+    cand = next((c_ for c_ in (leggi_json(os.path.join(d_, "candidati.json")) for d_ in cartelle) if c_), None)
+    voti = next((v_ for v_ in (leggi_voti(os.path.join(d_, "voti.jsonl")) for d_ in cartelle) if v_ is not None), None)
     L += ["## Filtri per negozio"] + sezione_filtri(cand) + [""]
-    L += ["## Voti"] + sezione_voti(voti) + [""]
+    L += ["## Voti"] + sezione_voti(voti) + sezione_copertura(cand, voti, par.get("output") == "grezzo") + [""]
 
     # --- controlli per negozio scelto
     ctrl = []
@@ -353,7 +440,7 @@ def principale(a):
         d = dati.get(k)
         chiamate = sum(1 for _, neg, _, az, _ in voci for r in az if r["neg"] == k and r["nome"] not in ("Agent", "Task")) + 0
         durate = [v["dur"] for _, neg, _, _, v in voci[1:] if neg == k and v.get("dur")]
-        tempo = f"{sum(durate)} s (trascrizione)" if durate else (f"{d.get('durata')} s (contatori)" if d and d.get("durata", "-") != "-" else "non disponibile")
+        tempo = f"{sum(durate)} s (trascrizione)" if durate else (f"{d.get('durata')} s (contatori)" if d and d.get("durata", "-") != "-" else "non misurato")
         if d is None:
             nota = ("FALLITO (non \"nessun risultato\"): file contatori assente: lo script non ha scritto in questa cartella o il sub-agente non ha chiuso con i contatori"
                     if chiamate else "file contatori assente e nessuna azione registrata: negozio non lanciato o trascrizione non trovata")
@@ -409,6 +496,9 @@ def main():
     ap.add_argument("--risultati", type=int)
     ap.add_argument("--sequenziale", action="store_true")
     ap.add_argument("--dest", default="")
+    ap.add_argument("--cartella", default="", help="cartella dei .jsonl del filtro, se diversa dai contatori")
+    ap.add_argument("--usd-eur", type=float, default=USD_EUR)
+    ap.add_argument("--eur-credito", type=float, default=EUR_CREDITO)
     ap.add_argument("--dir", default="~/.claude/projects")
     ap.add_argument("--autotest", action="store_true")
     a = ap.parse_args()
@@ -453,6 +543,8 @@ def autotest():
         ev("user", 1, "cerca maglione"),
         ev("assistant", 2, [use("a", "Bash", {"command": "python3 danjohn.py cerca --query x --taglia L --budget 90 --tipo maglione"})], id="m1", model="claude-x", usage=u),
         ev("user", 3, [res("a", "ESITO: ok, 3 risultati, via Jina")]),
+        ev("assistant", 3, [use("f", "mcp__x__firecrawl_scrape", {"url": "https://www.zara.com/it/it/maglia-p1.html"})], id="m1b", model="claude-x", usage=u),
+        ev("user", 3, [res("f", "ok")]),
         ev("assistant", 4, [use("b", "Skill", {"skill": "cerca-abbigliamento:zara"}), use("c", "Agent", {"subagent_type": "cerca-negozio", "description": "Zara"})], id="m2", model="claude-x", usage=u)]) + "\n")
     (prog / "sess" / "subagents" / "agent-1.jsonl").write_text("\n".join([
         ev("user", 5, "usa la skill zara, taglia M"),
@@ -460,15 +552,20 @@ def autotest():
         ev("user", 7, [res("d", "429 too many", True)])]) + "\n")
     cdir = d / "cont"
     cont = carica("contatori")
-    cont.scrivi_file(str(cdir), "danjohn", [("esito", "ok"), ("risultati", "3"), ("idonei", "3"), ("altro", "4")])
-    a = argparse.Namespace(titolo="maglione-blu", da="2026-12-18T14:30:00Z", contatori=str(cdir), param=["capo=maglione", "negozi=Dan John,Zara,Amazon", "taglia=L", "budget=90"],
+    cont.scrivi_file(str(cdir), "danjohn", [("esito", "ok"), ("risultati", "3"), ("idonei", "3"), ("altro", "4"), ("crediti", "0")])
+    a = argparse.Namespace(titolo="maglione-blu", cartella="", usd_eur=USD_EUR, eur_credito=EUR_CREDITO, da="2026-12-18T14:30:00Z", contatori=str(cdir), param=["capo=maglione", "negozi=Dan John,Zara,Amazon", "taglia=L", "budget=90"],
                            risultati=3, sequenziale=False, dest="", dir=str(d / "proj"))
     json.dump({"meta": {"negozi": {"danjohn": {"display": "Dan John", "totale": 7, "scartati": 4, "motivi": {"altro": 4}, "esito": "ok"}}, "avvisi": []},
-               "candidati": {"DJ01": {"negozio": "Dan John", "titolo": "Polo in lana", "scarti": ["polo"]}, "DJ02": {"negozio": "Dan John", "titolo": "Maglione blu", "scarti": []}}},
+               "candidati": {"DJ01": {"negozio": "Dan John", "titolo": "Polo in lana", "scarti": ["polo"]}, "DJ02": {"negozio": "Dan John", "titolo": "Maglione blu", "scarti": []},
+                          "DJ03": {"negozio": "Dan John", "titolo": "Maglione verde", "scarti": []}}},
               open(cdir / "candidati.json", "w"))
     (cdir / "voti.jsonl").write_text(json.dumps({"id": "DJ02", "negozio": "Dan John", "titolo": "Maglione blu", "base": 8, "bonus": 1, "malus": -0.5, "motivo": "girocollo +1; doppione -0.5", "esito": "mostrato"}) + "\n"
                                      + json.dumps({"id": "ZA03", "negozio": "Zara", "titolo": "Maglia", "base": 6, "esito": "escluso", "motivo_esclusione": "voto base sotto 7"}) + "\n")
+    a.cartella, a.usd_eur, a.eur_credito = "", USD_EUR, EUR_CREDITO
     testo, _ = principale(a)
+    assert "SENZA ESITO" in testo and "ATTENZIONE: 1 idonei senza esito" in testo and "| Dan John | 2 | 1 | 1 | DJ03 |" in testo
+    assert "crediti Firecrawl contati dalle trascrizioni: 1" in testo and "## Costi (stima in euro)" in testo and "- Firecrawl: 1 crediti" in testo
+    assert "0 / contati 0" in testo and "non misurato" in testo
     assert "## Filtri per negozio" in testo and "| DJ01 | Dan John | Polo in lana | polo |" in testo
     assert "| DJ02 | Dan John | Maglione blu | 8 | +1 | -0.5 | 8.5 | mostrato |" in testo and "voto base sotto 7" in testo
     assert "- taglia: impostata" in testo and "- budget: impostata" in testo
