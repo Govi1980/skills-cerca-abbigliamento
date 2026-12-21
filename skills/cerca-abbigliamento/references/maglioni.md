@@ -20,8 +20,8 @@ Si chiedono e si confermano tutte insieme, nello stesso giro dei menu del passo 
 ## Come si applicano: bonus sotto il voto
 Le preferenze non nascondono candidati e non si passano ai sub-agenti come filtri: restituiscono tutte le tipologie pertinenti. Le applica il principale al passo 5:
 - **Bonus di gradimento** (voce sotto il voto, col motivo, es. "+1 a V: 2ª priorità"): quello scelto dall'utente per la tipologia del capo (+1,5, +1, +0,5 o 0); per le "altre" tipologie scritte a mano, quello indicato; nessun malus per le tipologie a 0.
-- **Abbinamento e doppione** (nel voto base) e **complementarietà** (malus sul finale): regole generali di `guardaroba.md`, uguali per ogni capo.
-- **Ordine:** voto finale = voto base (con abbinamento e doppione) + gradimento + malus di complementarietà. Il gradimento non entra nel base né nella soglia 7.
+- **Abbinamento, complementarietà e doppione** (nel voto base): regole generali di `guardaroba.md`, uguali per ogni capo.
+- **Ordine:** voto finale = voto base (con abbinamento, complementarietà e doppione) + gradimento. Il gradimento non entra nel base né nella soglia 7.
 
 Le esclusioni confermate valgono come `esclusioni` passate: ai sub-agenti nel prompt, nei "Criteri usati" (anche "nessuna esclusione" se tolte), come "Esclusioni sul catalogo" (scarto solo con prova esplicita su titolo, filtri o dati; dato assente: tieni e `da verificare`). Per `filtra.py` usa `--profilo maglione` (tipo di capo e gilet, guanti, felpe, giacche, imbottiti sono già inclusi) e le esclusioni confermate in `--escludi`. Per gli script (`--escludi`, regex tra apici singoli, minuscolo) unisci con `|` il gilet e i soli gruppi confermati ai termini già passati. Negli scarti dei contatori contali sotto `altro`.
 

@@ -25,7 +25,7 @@ Fibre non naturali nominate senza percentuali (es. "Lana, Acrilico"): `sintetico
 --contatori: copia candidati.json anche nella cartella dei contatori, dove lo cerca il log (di solito e' la stessa cartella).
 `verifica`: elenca gli idonei di candidati.json senza una riga in voti.jsonl (ogni idoneo deve finire con un voto o con uno
 scarto motivato): uscita 1 se ce n'e' qualcuno, cosi' nessun idoneo sparisce. Segnala anche (GUARDAROBA, uscita 1) presente senza
-dop -1, simile_a (non doppione) senza malus, doppioni esclusi e abbina_a senza abb.
+dop -1, simile_a (non doppione) senza comp, doppioni esclusi e abbina_a senza abb.
 Uscita: 0 ok. Stampa i sopravvissuti, gli scarti per negozio (stesse chiavi di contatori.py) e una riga ESITO per negozio:
 ok | nessun risultato | PARZIALE | FALLITO | SALTATO."""
 import argparse, glob, json, os, re, sys, unicodedata
@@ -372,15 +372,15 @@ def _num(x):
 
 def incoerenze_guardaroba(righe):
     """Controlli su voti.jsonl per abbinamento, doppione e complementarieta' (ogni tipo di capo).
-    abb (0..1) e dop (-1) sono nel voto base; malus e' la sola complementarieta'."""
+    abb (0..1), comp (0..-1) e dop (-1) sono nel voto base."""
     out = []
     for r in righe:
-        rid, mal, abb, dop = r.get("id", "?"), _num(r.get("malus")), _num(r.get("abb")), _num(r.get("dop"))
+        rid, comp, abb, dop = r.get("id", "?"), _num(r.get("comp")), _num(r.get("abb")), _num(r.get("dop"))
         doppione = r.get("presente") is True
         if doppione and dop > -1:
             out.append(f"{rid} presente=true senza dop -1 (doppione nel voto base)")
-        if r.get("simile_a") and not doppione and mal >= 0:
-            out.append(f"{rid} simile_a compilato ({r['simile_a']}) senza malus di complementarieta'")
+        if r.get("simile_a") and not doppione and comp >= 0:
+            out.append(f"{rid} simile_a compilato ({r['simile_a']}) senza comp (complementarieta' nel voto base)")
         mot = norm(r.get("motivo_esclusione") or "")
         if r.get("esito") == "escluso" and (doppione or re.search(r"doppion|gia presente|gia posseduto|gia in guardaroba|gia nel guardaroba", mot)):
             out.append(f"{rid} escluso per doppione: il doppione resta in gara con -1 nel voto base")
@@ -471,15 +471,15 @@ def autotest():
     open(os.path.join(d3, "voti.jsonl"), "a").write("".join(json.dumps({"id": i}) + "\n" for i in ("VI02", "VI03", "DP02")))
     assert verifica([d3]) == 0
     # guardaroba: coerenza di abbinamento, doppione e complementarieta'
-    assert not incoerenze_guardaroba([dict(id="A", abb=1, dop=-1, malus=0, abbina_a=["x"], simile_a="y", presente=True)])
-    assert not incoerenze_guardaroba([dict(id="A2", malus=-0.5, simile_a="y")])
-    assert len(incoerenze_guardaroba([dict(id="B", malus=0, simile_a="Chino cammello")])) == 1
+    assert not incoerenze_guardaroba([dict(id="A", abb=1, dop=-1, comp=0, abbina_a=["x"], simile_a="y", presente=True)])
+    assert not incoerenze_guardaroba([dict(id="A2", comp=-0.5, simile_a="y")])
+    assert len(incoerenze_guardaroba([dict(id="B", comp=0, simile_a="Chino cammello")])) == 1
     assert len(incoerenze_guardaroba([dict(id="C", dop=0, presente=True)])) == 1
     assert len(incoerenze_guardaroba([dict(id="D", dop=-1, presente=True, esito="escluso", motivo_esclusione="cammello gia' presente")])) == 1
     assert len(incoerenze_guardaroba([dict(id="E", esito="escluso", motivo_esclusione="Doppione di Chino beige")])) == 1
     assert len(incoerenze_guardaroba([dict(id="F", abb=0, abbina_a=["Giacca blu"])])) == 1
     assert not incoerenze_guardaroba([dict(id="G", esito="escluso", motivo_esclusione="taglia esaurita")])
-    open(os.path.join(d3, "voti.jsonl"), "a").write(json.dumps({"id": "VI01", "malus": 0, "simile_a": "Chino"}) + "\n")
+    open(os.path.join(d3, "voti.jsonl"), "a").write(json.dumps({"id": "VI01", "comp": 0, "simile_a": "Chino"}) + "\n")
     assert verifica([d3]) == 1
     print("autotest ok")
 
