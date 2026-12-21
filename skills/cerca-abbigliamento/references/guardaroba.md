@@ -5,7 +5,7 @@ Vale per qualsiasi capo cercato (pantaloni, giacche, camicie, scarpe, maglioni, 
 ## Due principi, chiesti sempre
 Prima di cercare chiedi all'utente, per ogni ricerca di capi, due domande a scelta singola `Sì` / `No`. Non si applicano mai in automatico: senza risposta non si cerca.
 - **Complementarietà:** penalizza il capo simile a uno già posseduto (malus fino a -1).
-- **Abbinamento:** premia il capo che si abbina facilmente a più capi posseduti (bonus fino a +1).
+- **Abbinamento:** premia il capo che si abbina facilmente a più capi posseduti (fino a +1 sul voto base).
 
 Le due domande vanno nello stesso giro delle altre domande iniziali. Lo strumento di domande ammette al massimo 4 domande per chiamata: se la schermata è piena, mettile in una schermata a parte, titolo "Guardaroba (1 di 1)". Per i maglioni si uniscono alle domande di `maglioni.md` (che restano su più schermate, sempre max 4 per chiamata). Controlla che compaiano entrambe.
 Un principio a `No` non si applica: non si compilano i suoi campi (`abbina_a` per l'abbinamento, `simile_a` per la complementarietà) e lo si scrive nei "Criteri usati". Un principio a `Sì` va applicato a tutti i candidati: i controlli di `filtra.py verifica` segnalano le omissioni.
@@ -13,15 +13,15 @@ Un principio a `No` non si applica: non si compilano i suoi campi (`abbina_a` pe
 ## Dati del guardaroba
 Servono l'elenco dei capi e i loro colori. Cercalo a runtime nella cartella del consulente di immagine su OneDrive, `7.Claude/3.GuardaRoba` (sottocartella `1.ConsulenteImmagine`), con gli strumenti OneDrive o i file locali. Se non lo trovi, chiedi una volta all'utente dove sta. Leggilo solo in locale; mai scriverne il contenuto nel repo, in un'issue, in una PR o in messaggi a servizi esterni. Se non è disponibile o è vuoto, dillo, salta i principi e il doppione e non inventare capi.
 
-## Come si applicano: sotto il voto, mai come filtri
+## Come si applicano: abbinamento e doppione nel voto base
 Non nascondono candidati e non si passano ai sub-agenti: restituiscono tutti i capi pertinenti. Le applica il principale al passo 5, a **ogni** candidato idoneo, confrontandolo con il guardaroba:
-- **Voto base:** solo qualità oggettiva (colore, specifiche, composizione, taglia, prezzo). Non tiene conto di gradimento, abbinamento, complementarietà né doppione. La soglia 7 vale sul voto base.
-- **Abbinamento (bonus fino a +1):** se il capo si abbina facilmente a più capi presenti. Motivo scritto con i capi (`abbina_a`: nomi esatti dal guardaroba). Nessun abbinamento reale: bonus 0 e `abbina_a` vuoto.
-- **Complementarietà (malus fino a -1):** se il capo è simile a uno già posseduto (stesso tipo e colore vicino, funzione sovrapposta). Motivo con il capo (`simile_a`: nome esatto). Se `simile_a` è compilato, il malus non può essere 0.
-- **Doppione (malus fisso -1, sempre attivo, senza esclusione):** stesso tipo di capo e stesso colore di un capo posseduto. Non si scarta e non si chiede: resta in gara con malus -1, motivo "doppione di <capo>, malus -1". In `voti.jsonl`: `malus` -1, `presente` true, `simile_a` il capo; `esito` `mostrato` se il voto base supera la soglia 7, mai `escluso` per il solo doppione. Frasi come "già presente" o "cammello già presente" non sono un motivo di esclusione.
-- **Ordine:** voto base + bonus + malus; il totale va accanto al voto.
+- **Voto base** = qualità oggettiva (colore, specifiche, composizione, taglia, prezzo) **+ abbinamento + doppione**. La soglia 7 vale sul voto base così calcolato.
+  - **Abbinamento (fino a +1):** se il capo si abbina facilmente a più capi presenti. Motivo con i capi (`abbina_a`: nomi esatti dal guardaroba). Nessun abbinamento reale: 0 e `abbina_a` vuoto. In `voti.jsonl`: campo `abb` (0 a 1).
+  - **Doppione (-1, sempre attivo, mai esclusione per questo):** stesso tipo di capo e stesso colore di un capo posseduto. Non si chiede e non si scarta come doppione: il -1 entra nel voto base, motivo "doppione di <capo>, -1". In `voti.jsonl`: `dop` -1, `presente` true, `simile_a` il capo. Se col -1 il base scende sotto 7, vale la soglia come per ogni capo; `escluso` solo per quel motivo, mai perché è "già presente". Frasi come "cammello già presente" non sono un motivo di esclusione.
+- **Complementarietà (malus fino a -1, sul finale):** se il capo è simile a uno già posseduto senza essere un doppione. Motivo con il capo (`simile_a`). Se `simile_a` è compilato e non è un doppione, `malus` non può essere 0. Il doppione non prende anche questo malus.
+- **Voto finale** = voto base (con abbinamento e doppione) + bonus di gradimento (solo maglioni, `maglioni.md`) + malus di complementarietà. Mostra il finale accanto al voto, con le voci e i motivi sotto la riga.
 
-Bonus e malus sono voci separate sotto il voto, ognuna col motivo. Il gradimento per tipologia (+1,5 / +1 / +0,5 / 0) esiste solo per i maglioni (`maglioni.md`).
+In `voti.jsonl`, `base` è già comprensivo di `abb` e `dop`; `bonus` contiene solo il gradimento; `malus` solo la complementarietà.
 
 ## Controllo
-`filtra.py verifica` (passo 5) segnala `simile_a` senza malus, `presente` senza malus -1, doppioni esclusi e `abbina_a` senza bonus: correggi `voti.jsonl` prima di consegnare.
+`filtra.py verifica` (passo 5) segnala `simile_a` senza malus (se non doppione), `presente` senza `dop` -1, doppioni esclusi e `abbina_a` senza `abb`: correggi `voti.jsonl` prima di consegnare.
