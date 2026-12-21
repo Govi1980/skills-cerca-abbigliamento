@@ -1,6 +1,6 @@
 ---
 name: amazon
-description: Cerca su Amazon (amazon.it di default) senza browser (bloccato su amazon.it): Apify se l'utente ha un connettore con accesso, altrimenti Parallel (gratis) per trovare i prodotti, Crawl4AI sul Mac se disponibile, Firecrawl solo per verificare Prime sulle schede finaliste, in due modalità, abbigliamento o prodotto generico, e restituisce le migliori opzioni con prezzo, venditore, recensioni e link. Usala quando l'utente chiede di cercare, trovare o confrontare qualcosa su Amazon, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su Amazon.
+description: "Cerca su Amazon (amazon.it di default) senza browser (bloccato su amazon.it): Apify se l'utente ha un connettore con accesso, altrimenti Parallel (gratis) per trovare i prodotti, Crawl4AI sul Mac se disponibile, Firecrawl solo per verificare Prime sulle schede finaliste, in due modalità, abbigliamento o prodotto generico, e restituisce le migliori opzioni con prezzo, venditore, recensioni e link. Usala quando l'utente chiede di cercare, trovare o confrontare qualcosa su Amazon, o quando un progetto (es. consulente d'immagine) ha stabilito cosa serve comprare e va cercato su Amazon."
 ---
 
 # Amazon search
