@@ -24,7 +24,8 @@ sintetiche"; negli altri casi il capo resta e va riletto se arriva tra i finalis
 Fibre non naturali nominate senza percentuali (es. "Lana, Acrilico"): `sintetico: presente, quota ignota`, mai "no".
 --contatori: copia candidati.json anche nella cartella dei contatori, dove lo cerca il log (di solito e' la stessa cartella).
 `verifica`: elenca gli idonei di candidati.json senza una riga in voti.jsonl (ogni idoneo deve finire con un voto o con uno
-scarto motivato): uscita 1 se ce n'e' qualcuno, cosi' nessun idoneo sparisce.
+scarto motivato): uscita 1 se ce n'e' qualcuno, cosi' nessun idoneo sparisce. Segnala anche (GUARDAROBA, uscita 1) simile_a senza
+malus, presente senza malus -1, doppioni esclusi e abbina_a senza bonus.
 Uscita: 0 ok. Stampa i sopravvissuti, gli scarti per negozio (stesse chiavi di contatori.py) e una riga ESITO per negozio:
 ok | nessun risultato | PARZIALE | FALLITO | SALTATO."""
 import argparse, glob, json, os, re, sys, unicodedata
@@ -331,10 +332,13 @@ def verifica(argv):
         print("ERRORE: candidati.json assente o non valido: lancia prima filtra.py")
         return 2
     voti = set()
+    righe = []
     try:
         for riga in open(o.voti or os.path.join(o.cartella, "voti.jsonl"), encoding="utf-8"):
             try:
-                voti.add(json.loads(riga).get("id"))
+                r = json.loads(riga)
+                voti.add(r.get("id"))
+                righe.append(r)
             except (ValueError, AttributeError):
                 pass
     except OSError:
@@ -351,7 +355,37 @@ def verifica(argv):
     for c in senza:
         print(f"SENZA ESITO: {c['id']} | {str(c.get('titolo', ''))[:60]}")
     print("OK: ogni idoneo ha un esito" if not senza else f"MANCANO {len(senza)} esiti: scrivi voto o scarto motivato in voti.jsonl")
-    return 1 if senza else 0
+    inc = incoerenze_guardaroba(righe)
+    for i in inc:
+        print(f"GUARDAROBA: {i}")
+    if inc:
+        print(f"CORREGGI {len(inc)} righe di voti.jsonl (regole in references/guardaroba.md)")
+    return 1 if senza or inc else 0
+
+
+def _num(x):
+    try:
+        return float(str(x).replace(",", "."))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def incoerenze_guardaroba(righe):
+    """Controlli su voti.jsonl per abbinamento, complementarieta' e doppione (ogni tipo di capo).
+    simile_a senza malus; presente senza malus -1; doppione escluso; abbina_a senza bonus."""
+    out = []
+    for r in righe:
+        rid, mal, bon = r.get("id", "?"), _num(r.get("malus")), _num(r.get("bonus"))
+        if r.get("simile_a") and mal >= 0:
+            out.append(f"{rid} simile_a compilato ({r['simile_a']}) senza malus")
+        if r.get("presente") is True and mal > -1:
+            out.append(f"{rid} presente=true senza malus -1 (doppione)")
+        mot = norm(r.get("motivo_esclusione") or "")
+        if r.get("esito") == "escluso" and (r.get("presente") is True or re.search(r"doppion|gia presente|gia posseduto|gia in guardaroba|gia nel guardaroba", mot)):
+            out.append(f"{rid} escluso per doppione: il doppione resta in gara con malus -1")
+        if r.get("abbina_a") and bon <= 0:
+            out.append(f"{rid} abbina_a compilato senza bonus di abbinamento")
+    return out
 
 
 def autotest():
@@ -435,6 +469,16 @@ def autotest():
     assert verifica([d3]) == 1
     open(os.path.join(d3, "voti.jsonl"), "a").write("".join(json.dumps({"id": i}) + "\n" for i in ("VI02", "VI03", "DP02")))
     assert verifica([d3]) == 0
+    # guardaroba: coerenza di abbinamento, complementarieta' e doppione
+    assert not incoerenze_guardaroba([dict(id="A", bonus=1, malus=-1, abbina_a=["x"], simile_a="y", presente=True)])
+    assert len(incoerenze_guardaroba([dict(id="B", bonus=0, malus=0, simile_a="Chino cammello")])) == 1
+    assert len(incoerenze_guardaroba([dict(id="C", malus=-0.5, presente=True)])) == 1
+    assert len(incoerenze_guardaroba([dict(id="D", bonus=0, malus=-1, presente=True, esito="escluso", motivo_esclusione="cammello gia' presente")])) == 1
+    assert len(incoerenze_guardaroba([dict(id="E", esito="escluso", motivo_esclusione="Doppione di Chino beige")])) == 1
+    assert len(incoerenze_guardaroba([dict(id="F", bonus=0, abbina_a=["Giacca blu"])])) == 1
+    assert not incoerenze_guardaroba([dict(id="G", esito="escluso", motivo_esclusione="taglia esaurita")])
+    open(os.path.join(d3, "voti.jsonl"), "a").write(json.dumps({"id": "VI01", "malus": 0, "simile_a": "Chino"}) + "\n")
+    assert verifica([d3]) == 1
     print("autotest ok")
 
 
