@@ -9,7 +9,7 @@ flowchart TD
     D --&gt; E{"Mancano dati obbligatori?&lt;br/&gt;tipo, colori, taglia, budget"}
     E -- "Sì" --&gt; E1["Li chiede a utente&lt;br/&gt;tutti in un messaggio"] --&gt; D
     E -- "No" --&gt; F{"Tipo di articolo?"}
-    F -- "Borse, cinture, orologi,&lt;br/&gt;altri accessori" --&gt; F1["amazon-search&lt;br/&gt;modalità prodotto generico&lt;br/&gt;solo Prime"]
+    F -- "Borse, cinture, orologi,&lt;br/&gt;altri accessori" --&gt; F1["amazon-search&lt;br/&gt;modalità prodotto generico&lt;br/&gt;Prime non richiesto"]
     F -- "Abbigliamento, scarpe,&lt;br/&gt;cappelli" --&gt; G["Chiama il plugin cerca-abbigliamento&lt;br/&gt;output = grezzo&lt;br/&gt;cartella = ricerca/&lt;br/&gt;negozi solo se utente li ha nominati"]
   end
 
@@ -103,7 +103,7 @@ flowchart LR
     O1["OVS&lt;br/&gt;sub-agente solo come ripiego"] --&gt; O2["1. Jina con offset&lt;br/&gt;pagine lunghe"] --&gt; O3["2. Parallel"] --&gt; O4["3. Firecrawl&lt;br/&gt;taglie non verificate"]
     D1["DECATHLON"] --&gt; D2["1. Jina"] --&gt; D3["2. Parallel"] --&gt; D4["3. Firecrawl&lt;br/&gt;mai per il solo stock"]
     DJ["DAN JOHN&lt;br/&gt;sub-agente solo come ripiego"] --&gt; DJ1["Firecrawl&lt;br/&gt;location IT&lt;br/&gt;anti-robot = errore, stop"]
-    AM["AMAZON&lt;br/&gt;solo Prime&lt;br/&gt;sub-agente per riserva e prodotti generici"] --&gt; AM1["Browser non usato&lt;br/&gt;bloccato dall'app"] --&gt; AM2["1. Parallel"] --&gt; AM3["2. Crawl4AI sul Mac&lt;br/&gt;se esiste ~/.venvs/crawl4ai"] --&gt; AM4["3. Firecrawl&lt;br/&gt;solo verifica Prime&lt;br/&gt;su 2-3 finalisti"]
+    AM["AMAZON&lt;br/&gt;Prime non richiesto&lt;br/&gt;sub-agente per riserva e prodotti generici"] --&gt; AM1["Browser non usato&lt;br/&gt;bloccato dall'app"] --&gt; AM2["1. Parallel"] --&gt; AM3["2. Crawl4AI sul Mac&lt;br/&gt;se esiste ~/.venvs/crawl4ai"] --&gt; AM4["3. Firecrawl&lt;br/&gt;solo verifica Prime&lt;br/&gt;su 2-3 finalisti"]
     VI["VINTED&lt;br/&gt;solo Nuovo con cartellino,&lt;br/&gt;Nuovo senza cartellino, Ottimo"] --&gt; VI1["Ripiego 1. Browser&lt;br/&gt;se collegato"] --&gt; VI2["Ripiego 2. WebFetch, Jina, Parallel&lt;br/&gt;catalogo letto una volta&lt;br/&gt;annunci aperti solo per i migliori N"]
   end
   subgraph SC["Script Python, 0 crediti, lanciati dal principale"]

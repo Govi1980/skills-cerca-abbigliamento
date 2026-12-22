@@ -8,7 +8,7 @@ flowchart TD
     D --> E{"Mancano dati obbligatori?<br/>tipo, colori, taglia, budget"}
     E -- "Sì" --> E1["Li chiede a utente<br/>tutti in un messaggio"] --> D
     E -- "No" --> F{"Tipo di articolo?"}
-    F -- "Borse, cinture, orologi,<br/>altri accessori" --> F1["amazon-search<br/>modalità prodotto generico<br/>solo Prime"]
+    F -- "Borse, cinture, orologi,<br/>altri accessori" --> F1["amazon-search<br/>modalità prodotto generico<br/>Prime non richiesto"]
     F -- "Abbigliamento, scarpe,<br/>cappelli" --> G["Chiama il plugin cerca-abbigliamento<br/>output = grezzo<br/>cartella = ricerca/<br/>negozi solo se utente li ha nominati"]
   end
 

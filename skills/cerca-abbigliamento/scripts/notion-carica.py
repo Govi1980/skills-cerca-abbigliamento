@@ -632,7 +632,7 @@ def autotest():
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | ZA08 | Zara | MAGLIA COLLO A SERAFINO 100% LANA | 8 | +1 | +0 | +0 | 9 | +2.5 | +0 | 11.5 | mostrato | serafino +1,5 |
 | SP04 | Spada Roma | Maglia scollo a V | - | - | - | - | 8 | +1.5 | -0.5 | 9 | mostrato | simile a MaglioneMarrone -0,5 |
-| AM01 | amazon | Cardigan in Maglia | 5 | +0 | +0 | +0 | 5 | +0 | +0 | 5 | escluso | Prime non verificato |
+| AM01 | amazon | Cardigan in Maglia | 5 | +0 | +0 | +0 | 5 | +0 | +0 | 5 | escluso | voto base sotto soglia 7 |
 
 ## Consumo
 | voce | token in | token out | cache scritta | cache letta | messaggi |

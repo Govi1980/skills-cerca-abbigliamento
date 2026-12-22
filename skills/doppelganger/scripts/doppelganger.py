@@ -133,10 +133,36 @@ def lista_taglie(t):
     return list(dict.fromkeys(x.strip().upper() for x in re.split(r"[,;]", t or "") if x.strip()))
 
 
+IT_W = 14  # taglia italiana dei pantaloni = vita in pollici + 14 (IT 46 = W32); vale solo se l'etichetta non dichiara la taglia IT
+
+
+def equivalenti_it_w(parti, etichetta=""):
+    """Taglie equivalenti italiana <-> vita W: da "32W" o "W32" si ottiene "46"; da "46" si ottengono "W32" e "32W".
+    Nessuna conversione se l'etichetta dichiara gia' la taglia italiana ("IT 44 / W34") o ha un numero W accanto a un numero IT."""
+    if re.search(r"\bIT ?\d{2}\b", str(etichetta), re.I):
+        return set()
+    extra = set()
+    ha_w = any(re.fullmatch(r"W\d{2}|\d{2}W", p) for p in parti)
+    for p in parti:
+        m = re.fullmatch(r"W(\d{2})|(\d{2})W", p)
+        if m:
+            n = int(m.group(1) or m.group(2))
+            if 26 <= n <= 48:
+                extra.add(str(n + IT_W))
+        elif p.isdigit() and 40 <= int(p) <= 62 and not ha_w:
+            n = int(p) - IT_W
+            extra |= {f"W{n}", f"{n}W"}
+    return extra
+
+
 def parti_taglia(etichetta):
-    """'32W / 32L' -> {'32W / 32L', '32W', '32L'}: una taglia a piu' misure vale per ognuna (vita, lunghezza, taglia italiana)."""
+    """'32W / 32L' -> {'32W / 32L', '32W', '32L', '46'}: una taglia a piu' misure vale per ognuna (vita, lunghezza, taglia italiana
+    equivalente della vita)."""
     e = str(etichetta or "").strip().upper()
-    return {e, *(x for x in re.split(r"[\s/]+", e) if x)} if e else set()
+    if not e:
+        return set()
+    parti = {e, *(x for x in re.split(r"[\s/]+", e) if x)}
+    return parti | equivalenti_it_w(parti, e)
 
 
 def taglia_chiesta(etichetta, richieste):

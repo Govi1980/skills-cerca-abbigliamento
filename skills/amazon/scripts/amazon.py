@@ -8,7 +8,7 @@ Uso:
         [--tipo REGEX] [--escludi REGEX] [--fibre 20] [--limite 20] [--max-schede 30] [--contatori CARTELLA]
 `cerca` stampa righe `titolo | prezzo | colori | composizione | taglia | vestibilita | link | immagine | collo | venditore | voto | recensioni`,
 una riga INCOMPLETI (se mancano dati) e una riga ESITO.
-Prime NON e' leggibile dalla pagina anonima: va verificato a parte. Taglie e colore sono quelli dell'ASIN aperto.
+Prime NON e' leggibile dalla pagina anonima; non e' un requisito (nessuno scarto). Taglie e colore sono quelli dell'ASIN aperto.
 La composizione e' quella dichiarata dal venditore.
 Uscita: 0 ok, 2 bloccato o pagina illeggibile (usare la riserva), 3 righe con dati mancanti (completarle con la riserva).
 Al primo 403/429/503 o CAPTCHA si ferma: nessun nuovo tentativo, nessun aggiramento.
@@ -194,7 +194,7 @@ def cerca(a):
     except (OSError, ValueError, KeyError) as e:  # HTTPError (403/429/503) compreso: ci si ferma qui
         errore, stop = str(e), "errore"
     if ok:
-        print("Prime: NON verificato su nessuna riga; verificarlo sui finalisti.")
+        print("Prime: non verificato (non e' un requisito, nessuno scarto).")
     return chiudi("amazon", "pagine pubbliche", ok, incompleti, sc, chiamate, letti, pagine, stop, errore, a.contatori)
 
 
@@ -295,7 +295,7 @@ def da_apify(a):
         errore, stop, totale, con_dettagli = str(e), "errore", 0, 0
     costo = a.costo if a.costo is not None else round(len(dati) * 0.00028 + con_dettagli * 0.0015, 4) if not errore else 0
     if ok:
-        print("Prime: NON verificato su nessuna riga; verificarlo sui finalisti. Stock per taglia: non fornito da Apify (taglie solo elencate).")
+        print("Prime: non verificato (non e' un requisito, nessuno scarto). Stock per taglia: non fornito da Apify (taglie solo elencate).")
     via = f"Apify alfalfa/amazon-product-scraper ({'costo' if a.costo is not None else 'stima'} {costo} USD, {totale} prodotti, {con_dettagli} con dettagli)"
     cod = chiudi("amazon", via, ok, incompleti, sc, 1, letti, 1, stop, errore, a.contatori)
     return cod

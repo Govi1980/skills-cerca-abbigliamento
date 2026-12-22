@@ -143,7 +143,7 @@ def autotest():
         {"displayValue": "M", "selectable": True, "isOutOfStock": False},
         {"displayValue": "L", "selectable": True, "isOutOfStock": True}]}]}
     assert taglie_libere(p) == ["M"]
-    assert taglia_chiesta("32W / 32L", ["32W"]) and taglia_chiesta("32W / 32L", ["32L"]) and not taglia_chiesta("32W / 32L", ["46"])
+    assert taglia_chiesta("32W / 32L", ["32W"]) and taglia_chiesta("32W / 32L", ["32L"]) and taglia_chiesta("32W / 32L", ["46"]) and not taglia_chiesta("32W / 32L", ["48"]) and not taglia_chiesta("IT 44 / W34", ["48"])
     assert fibre_non_naturali("100% ACRILICA")[0] == 100
     assert fibre_non_naturali("Cotone (10%), Poliestere (90%)") == (90, False)
     assert fibre_non_naturali("52% poliestere 36% acrilica 10% lana 2% elastan")[0] == 90
