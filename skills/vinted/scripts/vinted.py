@@ -8,10 +8,10 @@ Uso:
 `titolo [condizioni] | prezzo | colori | composizione | taglia | vestibilita | link | immagine` e una riga ESITO.
 Legge una scheda al secondo. Al primo 403/429 o controllo anti-robot si ferma: nessun nuovo tentativo.
 """
-import argparse, json, os, re, sys, time, urllib.parse, urllib.request
+import argparse, contextlib, io, json, os, re, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import NATURALI, NON_NAT, T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie
+from doppelganger import NATURALI, NON_NAT, T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, senza_w
 
 BASE = "https://www.vinted.it"
 BUONE_CONDIZIONI = ("Nuovo con cartellino", "Nuovo senza cartellino", "Ottime")
@@ -97,7 +97,8 @@ def cerca(a):
             prezzo = float(p["price"]["amount"])
             if stato not in BUONE_CONDIZIONI:
                 sc["altro"] += 1; continue
-            if a.taglia and not set(lista_taglie(a.taglia)) & set(re.split(r"[\s/]+", taglia.upper())):
+            richieste = lista_taglie(a.taglia)
+            if a.taglia and not set(richieste) & set(re.split(r"[\s/]+", senza_w(taglia, richieste).upper())):
                 sc["taglia"] += 1; continue
             if prezzo > a.budget:
                 sc["budget"] += 1; continue
@@ -153,6 +154,18 @@ def autotest():
     assert s["material"] == "Cotone, Lana" and s["descrizione"] == 'd "x"' and not s["venduto"]
     assert percentuali_fibre("Mix 70% e 30%, 100% Merino, taglia 5") == "100% merino"
     assert percentuali_fibre("100% lana. 100% Lana") == "100% lana"
+    # IT 44 / W34 cercando 50, 52, W34, M: scartato per taglia (get finto, senza rete)
+    global get
+    vero, get = get, lambda url, riprova=True: ('x"items":[{"id":1,"productItem":{"id":1,"title":"a","url":"/items/1",'
+                                                '"price":{"amount":"5"},"itemBox":{"secondLine":"IT 44 / W34 · Ottime"}}}],"y":1')
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            cerca(argparse.Namespace(query=["x"], taglia="50,52,W34,M", budget=1e9, escludi="", fibre=20,
+                                     limite=20, max_schede=30, contatori=""))
+    finally:
+        get = vero
+    assert "scarti slim 0 fibre 0 polo 0 taglia 1" in out.getvalue(), out.getvalue()
     print("autotest ok")
 
 

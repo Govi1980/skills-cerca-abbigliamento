@@ -24,4 +24,4 @@ Non nascondono candidati e non si passano ai sub-agenti: restituiscono tutti i c
 In `voti.jsonl`, `base` è già comprensivo di `abb`, `comp` e `dop`; `bonus` contiene solo il gradimento; `malus` non si usa più (omesso).
 
 ## Controllo
-`filtra.py verifica` (passo 5) segnala `simile_a` (se non doppione) senza `comp`, `presente` senza `dop` -1, doppioni esclusi e `abbina_a` senza `abb`: correggi `voti.jsonl` prima di consegnare.
+`filtra.py verifica` (passo 5) segnala `simile_a` (se non doppione) senza `comp`, `presente` senza `dop` -1, doppioni esclusi perché doppioni (o con base almeno 7) e `abbina_a` senza `abb`: correggi `voti.jsonl` prima di consegnare.

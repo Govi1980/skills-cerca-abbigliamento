@@ -133,6 +133,16 @@ def lista_taglie(t):
     return list(dict.fromkeys(x.strip().upper() for x in re.split(r"[,;]", t or "") if x.strip()))
 
 
+def decide_it(taglia, richieste):
+    """True se l'annuncio dichiara la taglia italiana ("IT 44") e si cercano taglie numeriche: il numero W non conta."""
+    return bool(re.search(r"\bIT \d{2}\b", taglia, re.I)) and any(t.isdigit() for t in richieste)
+
+
+def senza_w(taglia, richieste):
+    """'IT 44 / W34' cercando 50, 52, W34 -> 'IT 44 / '."""
+    return re.sub(r"\bW ?\d{2}\b", "", taglia, flags=re.I) if decide_it(taglia, richieste) else taglia
+
+
 def fibre_non_naturali(comp):
     """(percentuale non naturale o None, scarto_certo). Senza percentuali: None; solo fibre non naturali nominate: certo."""
     comp = re.sub(r"\b(fodera|lining|imbottitura)\b[^.;]*", " ", comp or "", flags=re.I)
