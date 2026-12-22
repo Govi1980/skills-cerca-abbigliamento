@@ -575,14 +575,15 @@ def autotest():
 
 ## Costi (stima in euro)
 - Firecrawl: 1 crediti × 0.0045 € = 0.00 €
-- TOTALE: 0.03 €
+- TOTALE: 0.03 € (strumenti a pagamento, token esclusi)
+- TOTALE CON TOKEN: 3.40 €
 
 ## Voti
-| id | negozio | titolo | voto base | bonus | malus | totale | esito | motivo (bonus/malus o esclusione) |
-|---|---|---|---|---|---|---|---|---|
-| ZA08 | Zara | MAGLIA COLLO A SERAFINO 100% LANA | 9 | +2.5 | +0 | 11.5 | mostrato | serafino +1,5 |
-| SP04 | Spada Roma | Maglia scollo a V | 8 | +1.5 | -0.5 | 9 | mostrato | simile a MaglioneMarrone -0,5 |
-| AM01 | amazon | Cardigan in Maglia | 5 | +0 | +0 | 5 | escluso | Prime non verificato |
+| id | negozio | titolo | qualità | abbinamento | complementarietà | doppione | voto base | bonus | malus | totale | esito | motivo (bonus/malus o esclusione) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ZA08 | Zara | MAGLIA COLLO A SERAFINO 100% LANA | 8 | +1 | +0 | +0 | 9 | +2.5 | +0 | 11.5 | mostrato | serafino +1,5 |
+| SP04 | Spada Roma | Maglia scollo a V | - | - | - | - | 8 | +1.5 | -0.5 | 9 | mostrato | simile a MaglioneMarrone -0,5 |
+| AM01 | amazon | Cardigan in Maglia | 5 | +0 | +0 | +0 | 5 | +0 | +0 | 5 | escluso | Prime non verificato |
 
 ## Consumo
 | voce | token in | token out | cache scritta | cache letta | messaggi |

@@ -23,16 +23,19 @@ Composizione: `verificata` (percentuali che sommano 95-105), `nominale` (solo no
 sintetiche"; negli altri casi il capo resta e va riletto se arriva tra i finalisti (campo `rileggere`).
 Fibre non naturali nominate senza percentuali (es. "Lana, Acrilico"): `sintetico: presente, quota ignota`, mai "no".
 --contatori: copia candidati.json anche nella cartella dei contatori, dove lo cerca il log (di solito e' la stessa cartella).
-`verifica`: elenca gli idonei di candidati.json senza una riga in voti.jsonl (ogni idoneo deve finire con un voto o con uno
-scarto motivato): uscita 1 se ce n'e' qualcuno, cosi' nessun idoneo sparisce. Segnala anche (GUARDAROBA, uscita 1) presente senza
-dop -1, simile_a (non doppione) senza comp, doppioni esclusi e abbina_a senza abb.
+`verifica`: calcola i voti e li riscrive in voti.jsonl (base = qualita + abb + comp + dop; totale = base + bonus, senza tetto; comp e dop
+vengono da simile_a e presente), poi elenca gli idonei di candidati.json senza una riga in voti.jsonl (ogni idoneo deve finire con un
+voto o con uno scarto motivato): uscita 1 se ce n'e' qualcuno, cosi' nessun idoneo sparisce. Segnala anche (GUARDAROBA, uscita 1)
+righe senza qualita, abbina_a senza abb e viceversa, doppioni esclusi, esclusi "sotto soglia" con voto base da 7 in su.
 Uscita: 0 ok. Stampa i sopravvissuti, gli scarti per negozio (stesse chiavi di contatori.py) e una riga ESITO per negozio:
 ok | nessun risultato | PARZIALE | FALLITO | SALTATO."""
 import argparse, glob, json, os, re, sys, unicodedata
 
 QUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, QUI)
+sys.path.insert(1, os.path.join(QUI, "..", "..", "doppelganger", "scripts"))
 import contatori
+from doppelganger import stoffa_esterna
 
 NON_NAT = re.compile(r"poliest|polyest|acril|acryl|poliammid|poliamid|polyamid|nylon|nailon|elast|spandex|lycra|viscos|"
                      r"rayon|modal|lyocell|tencel|acetat|poliuretan|polyuret|polipropilen|polyprop|pvc|similpelle|ecopelle", re.I)
@@ -76,12 +79,16 @@ def lista_taglie(t):
 
 # ---------------------------------------------------------------- composizione
 def composizione(testo):
-    """(stato, nn, sintetico). stato: verificata | nominale | non_verificata. nn: % non naturali o None.
-    sintetico: no | si | presente, quota ignota | non noto."""
+    """(stato, nn, sintetico) della stoffa esterna (fodera e imbottitura non contano); con piu' parti esterne vale la peggiore.
+    stato: verificata | nominale | non_verificata. nn: % non naturali o None. sintetico: no | si | presente, quota ignota | non noto."""
     t = str(testo or "").strip()
-    if not t or t == "-" or re.search(r"da verificare|non leggibile", t, re.I) and not re.search(r"\d\s*%", t):
+    parti = stoffa_esterna(t)
+    if not parti or t == "-" or re.search(r"da verificare|non leggibile", t, re.I) and not re.search(r"\d\s*%", t):
         return "non_verificata", None, "non noto"
-    t = re.sub(r"\b(fodera|lining|imbottitura)\b[^.;\-]*", " ", t, flags=re.I)
+    return max(map(_composizione, parti), key=lambda x: x[1] or 0)
+
+
+def _composizione(t):
     t = re.sub(r"\([^)]*\)", " ", t)
     prima = [(float(p.replace(",", ".")), n.strip()) for p, n in
              re.findall(r"(\d{1,3}(?:[.,]\d+)?)\s*%\s*(?:di\s+)?([a-zà-ù][a-zà-ù \-]*?)(?=[,;/]|\d|$|\s+e\s|\s+\()", t, re.I)]
@@ -98,6 +105,28 @@ def composizione(testo):
     if coppie or re.search(r"[a-zà-ù]{3,}", t, re.I):
         return ("nominale" if not coppie else "non_verificata"), None, "non noto"
     return "non_verificata", None, "non noto"
+
+
+# ---------------------------------------------------------------- colori
+COLORI_BASE = (r"ner[oaie]|black|noir|bianc\w+|white|blanc|grigi\w*|grey|gray|gris|blu|blue|bleu|navy|azzurr\w+|celeste|ross[oaie]|red|rouge|bordeaux|"
+               r"borgogna|giall\w+|verd[ei]|green|vert|viola|rosa|arancion?[ei]?|marron\w*|brown")
+MATERIALI = ("lino", "cuoio", "canapa", "seta", "corda")  # nomi di palette che in un titolo di solito indicano il tessuto
+
+
+def colore_nel_titolo(titolo, palette):
+    """Colore di palette scritto nel titolo, quando il campo del negozio e' generico o sbagliato ("Grigio" per "Grigio Tortora").
+    None se manca o se il titolo nomina anche un altro colore (fantasie, piu' varianti): nel dubbio vale il campo."""
+    t = norm(titolo)
+    for c in sorted(palette, key=len, reverse=True):
+        rx = rf"\b{re.escape(c)}\b"
+        if c not in MATERIALI and re.search(rx, t):
+            return None if re.search(rf"\b(?:{COLORI_BASE})\b", re.sub(rf"(?:\b(?:{COLORI_BASE})\s+)?{rx}", " ", t)) else c
+
+
+def marrone_generico(col, palette):
+    """I negozi scrivono "marrone"/"brown" anche per tabacco e cuoio: con questi in palette il capo resta, da verificare. Gli scuri no."""
+    return bool(re.search(r"marron|brown", col) and not re.search(r"scur|dark|moro|chocol|cioccol|espresso|ebano", col)
+                and any(re.search(r"tabacco|cuoio", c) for c in palette))
 
 
 # ---------------------------------------------------------------- taglie
@@ -168,7 +197,13 @@ def valuta(r, o):
     if o.colori:
         if not col.strip() or col.strip() == "-":
             dv.append("colore")
-        elif not any(c in col for c in o.colori):
+        elif any(c in col for c in o.colori):
+            pass
+        elif colore_nel_titolo(titolo, o.colori):
+            dv.append(f"colore (titolo: {colore_nel_titolo(titolo, o.colori)}, campo: {r.get('colore')})")
+        elif marrone_generico(col, o.colori):
+            dv.append("colore (marrone generico: tabacco o cuoio?)")
+        else:
             fuori = True
             if not scarti:
                 scarta("colore", f"colore fuori palette ({r.get('colore')})")
@@ -195,6 +230,10 @@ def esito_negozio(nome, righe, cont, scartati, idonei):
     stop = (cont or {}).get("stop", "")
     ripr = " Riprovabile: pausa e un solo nuovo tentativo." if re.search(r"\b429\b", err or "") else ""
     n = len(righe or [])
+    lette = re.findall(r"([\w ]+):ok", (cont or {}).get("ripieghi", "") or "")
+    if n == 0 and lette and (esito == "errore" or num((cont or {}).get("idonei")) or num((cont or {}).get("risultati"))):
+        return (f"FALLITO: {lette[-1].strip()} ha letto il negozio ma nel file non c'e' nessun prodotto. Riapri quella lettura e scrivi ogni prodotto "
+                f"trovato, 'da verificare' dove la scheda non si e' aperta (errore dichiarato: {err}).")
     if esito == "saltato":
         return f"SALTATO: {err if err not in ('-', '') else 'motivo non indicato'}"
     if esito == "errore" or stop == "errore":
@@ -332,15 +371,22 @@ def verifica(argv):
         print("ERRORE: candidati.json assente o non valido: lancia prima filtra.py")
         return 2
     voti = set()
-    righe = []
+    righe, testo = [], []
+    percorso = o.voti or os.path.join(o.cartella, "voti.jsonl")
     try:
-        for riga in open(o.voti or os.path.join(o.cartella, "voti.jsonl"), encoding="utf-8"):
+        for riga in open(percorso, encoding="utf-8"):
             try:
                 r = json.loads(riga)
                 voti.add(r.get("id"))
+                calcola_voto(r)
                 righe.append(r)
+                riga = json.dumps(r, ensure_ascii=False) + "\n"
             except (ValueError, AttributeError):
-                pass
+                pass  # riga illeggibile: resta com'e'
+            testo.append(riga)
+        with open(percorso + ".tmp", "w", encoding="utf-8") as f:
+            f.writelines(testo)
+        os.replace(percorso + ".tmp", percorso)
     except OSError:
         pass
     idonei = [c for c in cand.values() if not c["scarti"]]
@@ -360,6 +406,12 @@ def verifica(argv):
         print(f"GUARDAROBA: {i}")
     if inc:
         print(f"CORREGGI {len(inc)} righe di voti.jsonl (regole in references/guardaroba.md)")
+    mostrati = sorted((r for r in righe if r.get("esito") == "mostrato" and "totale" in r), key=lambda r: -r["totale"])
+    if mostrati:
+        print("\nVOTI CALCOLATI: id | qualita | abb | comp | dop | base | bonus | totale")
+        for r in mostrati:
+            print(" | ".join([str(r.get("id"))] + [f"{_num(r.get(k)):g}" for k in ("qualita", "abb", "comp", "dop", "base", "bonus", "totale")])
+                  + (" | sotto soglia" if r["base"] < 7 else ""))
     return 1 if senza or inc else 0
 
 
@@ -370,11 +422,26 @@ def _num(x):
         return 0.0
 
 
+def calcola_voto(r):
+    """Il modello scrive qualita (0-10), abb e i fatti (abbina_a, simile_a, presente); i conti li fa solo questa funzione.
+    Doppione: -1. Simile ma non doppione: comp del modello, almeno -0,5. Nessun tetto a 10. Riga senza qualita: non toccata."""
+    if r.get("qualita") is None:
+        return
+    doppione, comp = r.get("presente") is True, _num(r.get("comp"))
+    r["abb"] = min(1.0, max(0.0, _num(r.get("abb"))))
+    r["dop"] = -1 if doppione else 0
+    r["comp"] = 0 if doppione or not r.get("simile_a") else max(-1.0, min(-0.5, comp))
+    r["base"] = round(_num(r["qualita"]) + r["abb"] + r["comp"] + r["dop"], 2)
+    r["totale"] = round(r["base"] + _num(r.get("bonus")), 2)
+
+
 def incoerenze_guardaroba(righe):
     """Controlli su voti.jsonl per abbinamento, doppione e complementarieta' (ogni tipo di capo).
     abb (0..1), comp (0..-1) e dop (-1) sono nel voto base."""
     out = []
     for r in righe:
+        if r.get("qualita") is None and (r.get("esito") == "mostrato" or r.get("base") is not None):
+            out.append(f"{r.get('id', '?')} senza qualita: scrivi la qualita oggettiva, il voto base lo calcola lo script")
         rid, comp, abb, dop = r.get("id", "?"), _num(r.get("comp")), _num(r.get("abb")), _num(r.get("dop"))
         doppione = r.get("presente") is True
         if doppione and dop > -1:
@@ -386,6 +453,10 @@ def incoerenze_guardaroba(righe):
             out.append(f"{rid} escluso per doppione: il doppione resta in gara con -1 nel voto base")
         if r.get("abbina_a") and abb <= 0:
             out.append(f"{rid} abbina_a compilato senza abb (abbinamento nel voto base)")
+        if abb > 0 and not r.get("abbina_a"):
+            out.append(f"{rid} abb {abb:g} senza abbina_a: scrivi con quali capi si abbina")
+        if r.get("esito") == "escluso" and _num(r.get("base")) >= 7 and re.search(r"sotto (la )?soglia|sotto 7|voto basso", mot):
+            out.append(f"{rid} escluso per il voto ma il voto base e' {_num(r['base']):g}: va mostrato, o serve un altro motivo")
     return out
 
 
@@ -401,6 +472,8 @@ def autotest():
     assert composizione("100% ACRILICA")[1] == 100 and composizione("cashmere, lana, percentuali non indicate")[0] == "nominale"
     assert composizione("52% poliestere 36% acrilica 10% lana 2% elastan")[1] == 90
     assert composizione("Cotone 98% Elastan 2%")[1] == 2
+    assert composizione("ESTERNO: 100% COTONE - FODERA: 100% POLIESTERE - IMBOTTITURA: 100% POLIESTERE - SPALMATURA: 100% POLIURETANO")[:2] == ("verificata", 0)
+    assert composizione("Fodera: 100% poliestere, Esterno: 100% lana")[:2] == ("verificata", 0) and composizione("FODERA: 100% poliestere")[0] == "non_verificata"
     # taglie
     assert stato_taglie("L disponibile (in stock: M, L, XL, XXL)", ["L", "XL"]) == {"L": "disponibile", "XL": "disponibile"}
     assert stato_taglie("L disponibile (in stock: M, L)", ["L", "XL"]) == {"L": "disponibile", "XL": "non disponibile"}
@@ -435,6 +508,14 @@ def autotest():
     assert v(titolo="Pullover", taglia="L non disponibile, XL non disponibile")["scarti"][0][0] == "taglia"
     assert v(titolo="Pullover", taglia="L non disponibile")["scarti"] == []
     assert v(titolo="Pullover", colore="dark blue/blu scuro")["scarti"][0][0] == "colore"
+    # colore di palette nel titolo, campo del negozio generico o sbagliato
+    r = v(titolo="Maglione Zara Uomo – Grigio Tortora – XL", colore="Grigio")
+    assert not r["scarti"] and any("tortora" in x for x in r["da_verificare"]) and not r["flag_colore"]
+    assert v(titolo="Maglione grigio con bordi tortora", colore="Grigio")["scarti"][0][0] == "colore"
+    assert v(titolo="Maglione fantasia bordeaux, blu e sabbia", colore="Borgogna")["scarti"][0][0] == "colore"
+    pal = [norm(x) for x in ("cammello", "tabacco", "lino", "testa di moro")]
+    assert colore_nel_titolo("Maglione color testa di moro", pal) == "testa di moro" and colore_nel_titolo("Maglia in lino", pal) is None
+    assert marrone_generico("brown (marrone)", pal) and not marrone_generico("dark brown/marrone scuro", pal) and not marrone_generico("marrone", ["cammello"])
     assert v(titolo="Gilet in lana")["scarti"]
     r = v(titolo="Maglia collo a serafino 100% lana", composizione="100% lana", taglia="XL disponibile")
     assert not r["scarti"] and r["taglie"]["XL"] == "disponibile" and r["taglie"]["L"] == "non verificata"
@@ -445,6 +526,8 @@ def autotest():
     assert "Riprovabile" in esito_negozio("a", None, {"esito": "errore", "errore": "429"}, {}, 0)
     assert esito_negozio("a", [{}], {"esito": "errore", "errore": "403"}, {}, 0).startswith("PARZIALE")
     assert esito_negozio("a", None, {"esito": "ok", "letti": "8", "slim": "8"}, {}, 0).startswith("nessun risultato (letti 8")
+    assert esito_negozio("a", [], {"esito": "errore", "errore": "403", "ripieghi": "Jina:403>Firecrawl:ok"}, {}, 0).startswith("FALLITO: Firecrawl ha letto")
+    assert esito_negozio("a", [], {"esito": "ok", "letti": "9", "idonei": "0", "ripieghi": "Jina:403>Parallel:ok"}, {}, 0).startswith("nessun risultato")
     # cartella intera
     d = tempfile.mkdtemp()
     open(os.path.join(d, "vinted.jsonl"), "w").write(json.dumps(dict(negozio="Vinted", titolo="Maglione uomo", prezzo=5, colore="Beige",
@@ -479,6 +562,21 @@ def autotest():
     assert len(incoerenze_guardaroba([dict(id="E", esito="escluso", motivo_esclusione="Doppione di Chino beige")])) == 1
     assert len(incoerenze_guardaroba([dict(id="F", abb=0, abbina_a=["Giacca blu"])])) == 1
     assert not incoerenze_guardaroba([dict(id="G", esito="escluso", motivo_esclusione="taglia esaurita")])
+    # i conti li fa lo script: qualita + abb + comp + dop, poi il gradimento, senza tetto a 10
+    with open(os.path.join(d3, "voti.jsonl"), "w") as f:
+        for x in (dict(id="VI01", qualita=9.5, abb=1, abbina_a=["Chino"], bonus=1.5, esito="mostrato"),
+                  dict(id="VI02", qualita=8, abb=0.5, abbina_a=["Chino"], simile_a="Cardigan", esito="mostrato"),
+                  dict(id="VI03", qualita=8, simile_a="Cardigan", presente=True, comp=-0.5, esito="mostrato"),
+                  dict(id="DP01", esito="escluso", motivo_esclusione="taglia esaurita"),
+                  dict(id="DP02", qualita=5, esito="escluso", motivo_esclusione="sotto soglia")):
+            f.write(json.dumps(x) + "\n")
+    assert verifica([d3]) == 0 and verifica([d3]) == 0  # ripetibile
+    x = {r["id"]: r for r in map(json.loads, open(os.path.join(d3, "voti.jsonl")))}
+    assert (x["VI01"]["base"], x["VI01"]["totale"]) == (10.5, 12) and (x["VI02"]["comp"], x["VI02"]["base"]) == (-0.5, 8)
+    assert (x["VI03"]["comp"], x["VI03"]["dop"], x["VI03"]["base"]) == (0, -1, 7) and "base" not in x["DP01"]
+    assert len(incoerenze_guardaroba([dict(id="H", base=8, esito="mostrato")])) == 1
+    assert len(incoerenze_guardaroba([dict(id="I", qualita=7, base=7, abb=0, esito="escluso", motivo_esclusione="sotto soglia 7")])) == 1
+    assert len(incoerenze_guardaroba([dict(id="L", abb=0.5)])) == 1
     open(os.path.join(d3, "voti.jsonl"), "a").write(json.dumps({"id": "VI01", "comp": 0, "simile_a": "Chino"}) + "\n")
     assert verifica([d3]) == 1
     print("autotest ok")

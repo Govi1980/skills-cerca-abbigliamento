@@ -11,11 +11,11 @@ Niente gilet (maglioni senza maniche, "smanicato", "sleeveless"). È sempre atti
 3. **Niente lupetti**: lupetto, dolcevita, collo alto, "mock neck", "turtleneck". Regex: `lupetto|dolcevita|collo alto|mock ?neck|turtle ?neck`.
 
 ## Preferenze da chiedere prima della ricerca
-Si chiedono e si confermano tutte insieme, nello stesso giro dei menu del passo 2. Non si applicano mai in automatico e senza risposta non si cerca.
+Si chiedono dopo le due schermate comuni del passo 2 (negozi e colori; log, specifiche e guardaroba). Non si applicano mai in automatico e senza risposta non si cerca.
 - **Esclusioni:** `Sì, tutte e tre` / `Ne tolgo alcune` (secondo menu "Quali esclusioni tolgo?") / `Nessuna esclusione`.
-- **Bonus di gradimento per tipologia:** un menu a scelta singola PER OGNI tipologia (cardigan, a V, serafino, trecce, coste), ognuno con 4 voci: `+1,5` / `+1` / `+0,5` / `0 (nessun bonus)`. Due tipologie possono avere lo stesso bonus (nessuna unicità da richiedere). Mettili tutti e 5 nella stessa schermata se lo strumento di domande lo permette; se ammette al massimo 4 domande per chiamata, usa 4 menu + 1 (gli ultimi menu nella seconda chiamata, insieme agli altri menu del giro). Controlla che compaiano tutte e 5 le tipologie.
+- **Bonus di gradimento per tipologia:** un menu a scelta singola PER OGNI tipologia (cardigan, a V, serafino, trecce, coste), ognuno con 4 voci: `+1,5` / `+1` / `+0,5` / `0 (nessun bonus)`. Due tipologie possono avere lo stesso bonus (nessuna unicità da richiedere). Con al massimo 4 domande per chiamata: nella terza schermata esclusioni, cardigan, a V e serafino; nella quarta trecce e coste, con il secondo menu dei colori se serve. Controlla che compaiano tutte e 5 le tipologie.
   - **Altre tipologie** (testo libero, insieme alle "specifiche particolari"): l'utente scrive quali altre tipologie vuole favorire e con che bonus (+1,5 / +1 / +0,5); senza risposta, nessuna.
-- **Principi sul guardaroba** (complementarietà e abbinamento, due menu Sì/No): valgono per ogni capo, vedi `guardaroba.md`; per i maglioni si chiedono nello stesso giro.
+- **Principi sul guardaroba** (complementarietà e abbinamento, due menu Sì/No): valgono per ogni capo, vedi `guardaroba.md`; si chiedono nella seconda schermata.
 
 ## Come si applicano: bonus sotto il voto
 Le preferenze non nascondono candidati e non si passano ai sub-agenti come filtri: restituiscono tutte le tipologie pertinenti. Le applica il principale al passo 5:

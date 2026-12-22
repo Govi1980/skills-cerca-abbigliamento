@@ -12,8 +12,8 @@ flowchart TD
     F -- "Abbigliamento, scarpe,<br/>cappelli" --> G["Chiama il plugin cerca-abbigliamento<br/>output = grezzo<br/>cartella = ricerca/<br/>negozi solo se utente li ha nominati"]
   end
 
-  subgraph PLUG["PLUGIN CERCA-ABBIGLIAMENTO v0.27"]
-    G --> H["PASSO 2 - Tutte le domande prima della ricerca,<br/>in una sola pausa, nessun valore predefinito"]
+  subgraph PLUG["PLUGIN CERCA-ABBIGLIAMENTO v0.41"]
+    G --> H["PASSO 2 - Tutte le domande prima della ricerca,<br/>in due schermate (maglioni fino a quattro),<br/>nessun valore predefinito"]
     H --> H1["Negozi: 3 menu a scelta multipla<br/>salto solo se il parametro negozi è già passato"]
     H --> H2["Colori: 4 modalità<br/>chiesta sempre, anche se i colori sono già passati"]
     H --> H3["Specifiche particolari: risposta libera<br/>vuota o 'nessuna' = nessuna specifica"]
@@ -25,8 +25,8 @@ flowchart TD
     I["Controllo gratuito prima del lancio:<br/>il negozio ha almeno un livello di lettura utilizzabile?"]
     I -- "No" --> I1["saltato + motivo"]
     I -- "Sì" --> J["PASSO 3 - Ricerche in parallelo<br/>stesso turno"]
-    J --> K1["Sub-agenti leggeri, uno per negozio<br/>Zara, Decathlon,<br/>Amazon prodotti generici"]
-    J --> K2["Script Python lanciati dal principale,<br/>senza sub-agente, 0 crediti:<br/>Spada Roma, Doppelganger, OVS, Vinted,<br/>Zalando, Dan John,<br/>Amazon abbigliamento"]
+    J --> K1["Sub-agenti leggeri, uno per negozio<br/>Zara, Zalando, Decathlon,<br/>Amazon prodotti generici"]
+    J --> K2["Script Python lanciati dal principale,<br/>senza sub-agente, 0 crediti:<br/>Spada Roma, Doppelganger, OVS, Vinted,<br/>Dan John, Amazon abbigliamento<br/>un solo lancio per negozio"]
   end
   K1 --> L(["Continua nel diagramma 3: dentro il sub-agente"])
   K2 --> L
