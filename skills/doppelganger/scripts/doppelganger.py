@@ -133,6 +133,32 @@ def lista_taglie(t):
     return list(dict.fromkeys(x.strip().upper() for x in re.split(r"[,;]", t or "") if x.strip()))
 
 
+def decide_it(taglia, richieste):
+    """True se l'annuncio dichiara la taglia italiana ("IT 44") e si cercano taglie numeriche: il numero W non conta."""
+    return bool(re.search(r"\bIT \d{2}\b", taglia, re.I)) and any(t.isdigit() for t in richieste)
+
+
+def senza_w(taglia, richieste):
+    """'IT 44 / W34' cercando 50, 52, W34 -> 'IT 44 / '."""
+    return re.sub(r"\bW ?\d{2}\b", "", taglia, flags=re.I) if decide_it(taglia, richieste) else taglia
+
+
+def tipo_ok(tipo, titolo, link="", categoria=""):
+    """--tipo si cerca nel titolo, nelle parole del link e nella categoria dichiarata dal negozio."""
+    slug = urllib.parse.unquote(re.split(r"[?#]", str(link))[0].rstrip("/").rsplit("/", 1)[-1])
+    return any(re.search(tipo, t, re.I) for t in (str(titolo), re.sub(r"[-_.]+", " ", slug), str(categoria)) if t)
+
+
+def categoria_da(nomi):
+    """Ultimi due livelli di un percorso di categorie: ['Uomo', 'Pantaloni', 'Chino'] -> 'Pantaloni > Chino'."""
+    return " > ".join([str(n).strip() for n in nomi or [] if str(n or "").strip()][-2:])
+
+
+def con_categoria(nome, categoria):
+    """Titolo stampato con la categoria in coda: filtra.py la stacca e la usa per --tipo."""
+    return f"{nome} [cat: {categoria}]" if categoria else nome
+
+
 PARTI = re.compile(r"\b(?P<interna>(?:materiale\s+dell\W?\s*)?(?:fodera|lining|imbottitura|padding|filling|spalmatura|coating|"
                    r"(?:rivestimento\s+)?interno|composizione\s+intern\w+|altre\s+parti|other\s+parts))\b[^:;.%\d]{0,25}:?"
                    r"|\b(?:tessuto\s+(?:principale|esterno)|(?:materiale\s+)?esterno|outer(?:\s+shell)?|shell|composizione[^:;.%\d]{0,25}|"
@@ -249,7 +275,7 @@ def cerca(a):
         prezzo = r.get("prezzo_eur")
         ok.append((float(prezzo) if prezzo is not None else 0.0,
                    " | ".join(x.replace("|", "/").replace("\n", " ").strip() for x in (
-                       nome, f"{float(prezzo):.2f}" if prezzo is not None else "-", ", ".join(liberi) or "-",
+                       con_categoria(nome, tipo), f"{float(prezzo):.2f}" if prezzo is not None else "-", ", ".join(liberi) or "-",
                        comp[:160] or "da verificare", tg, vest or "-", r.get("url") or "-", "-"))))
     ok.sort(key=lambda x: x[0])
     for _, riga in ok:

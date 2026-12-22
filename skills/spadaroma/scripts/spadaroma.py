@@ -10,6 +10,9 @@ Regole: taglia assente su un prodotto che ha altre taglie = non disponibile; sen
 solo i prodotti con almeno una variante disponibile; composizione senza percentuali = tenuta, da verificare."""
 import argparse, json, os, re, shutil, signal, subprocess, sys, tempfile, time, urllib.request
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
+from doppelganger import con_categoria, tipo_ok
+
 BASE = "https://spadaroma.com/products.json?limit=250&page="
 UA = "skill-cerca-abbigliamento (lettura catalogo pubblico)"
 NATURALI = ("cotone", "lino", "canapa", "lana", "merino", "cashmere", "caschmere", "seta", "alpaca", "mohair", "cammello")
@@ -151,7 +154,7 @@ def main():
         titolo, ptype, tags = p.get("title", ""), p.get("product_type", ""), p.get("tags", [])
         if isinstance(tags, str):
             tags = [t.strip() for t in tags.split(",")]
-        if not tipo.search(titolo + " " + ptype):
+        if not tipo_ok(a.tipo, titolo + " " + ptype, p.get("handle", "")):
             continue
         letti += 1
         desc = testo(p.get("body_html"))
@@ -190,7 +193,7 @@ def main():
         pieno = max((float(x["compare_at_price"]) for x in usate if x.get("compare_at_price")), default=None)
         vest = "regular fit" if re.search(r"regular", desc, re.I) else ("comfort" if re.search(r"comfort", desc, re.I) else "-")
         img = ((p.get("images") or [{}])[0].get("src") or "-").split("?")[0]
-        ok.append((prezzo, f"{pulito(titolo)} | {prezzo:.2f}" + (f" (pieno {pieno:.2f})" if pieno and pieno > prezzo else "")
+        ok.append((prezzo, f"{con_categoria(pulito(titolo), pulito(ptype, 40))} | {prezzo:.2f}" + (f" (pieno {pieno:.2f})" if pieno and pieno > prezzo else "")
                    + f" | {pulito(match[0], 30).lower()} | {pulito(comp, 80) if comp else 'da verificare'} | {tg} | {vest} | "
                    f"https://spadaroma.com/products/{p['handle']} | {img}"))
     signal.alarm(0)

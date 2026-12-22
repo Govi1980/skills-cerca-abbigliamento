@@ -18,7 +18,7 @@ import html, json, os, re, sys, time, urllib.parse, urllib.request
 QUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(QUI, "..", "..", "doppelganger", "scripts"))
 sys.path.insert(0, os.path.join(QUI, "..", "..", "zalando", "scripts"))
-from doppelganger import UA
+from doppelganger import UA, categoria_da, con_categoria
 from doppelganger import lista_taglie
 from zalando import Blocco, dispo, argomenti, chiudi, mancanti, motivo_scarto
 
@@ -97,7 +97,8 @@ def scheda(page):
     if m:
         prezzo = float(m.group(1).replace(".", "") + "." + m.group(2))
     vend = primo(r'offer-display-feature-text-message[^>]*>([^<]+)<', blocco_id(page, "merchantInfoFeature_feature_div", 2500))
-    return {"nome": nome, "prezzo": prezzo, "listino": "",
+    # "Nome, Pantaloni, Uomo, ..." nel <title>: il riquadro delle briciole arriva vuoto
+    return {"nome": nome, "categoria": primo(r"<title[^>]*>[^<]*?, ([^,<]+), (?:Uomo|Donna|Unisex)\b", page), "prezzo": prezzo, "listino": "",
             "composizione": campo("Composizione materiale", "Composizione del tessuto", "Composizione"),
             "collo": campo("Tipo di collo", "Collo :", "Still?e del colletto", "Tipo di scollo", "Stile del collo"), "vestibilita": campo("Tipo di vestibilità", "Tipo di forma", "Vestibilità"),
             "chiusura": campo("Tipo di chiusura"), "taglie": taglie(page),
@@ -110,7 +111,7 @@ def scheda(page):
 def riga(s, url, taglia):
     stock = ", ".join(t for t, ok in s["taglie"].items() if ok)
     disp = "da verificare" if not s["taglie"] else (f"{dispo(s['taglie'], taglia)} (in stock: {stock})" if taglia else stock or "tutte esaurite")
-    campi = (s["nome"][:120], "da verificare" if s["prezzo"] is None else f"{s['prezzo']:.2f}", s["colore"] or "-",
+    campi = (con_categoria(s["nome"][:120], s.get("categoria", "")), "da verificare" if s["prezzo"] is None else f"{s['prezzo']:.2f}", s["colore"] or "-",
              s["composizione"] or "da verificare", disp, s["vestibilita"] or "non indicata", url, s["immagine"] or "-",
              s["collo"] or "non indicato", s["venditore"] or "non indicato", s["voto"] or "-", s["recensioni"] or "-")
     return " | ".join(str(x).replace("|", "/").replace("\n", " ").strip() for x in campi)
@@ -205,7 +206,7 @@ def scheda_apify(x):
     marca = (x.get("brand") or "").strip()
     senza_marca = re.sub(rf"^{re.escape(marca)}\s*", "", titolo, flags=re.I) if marca else titolo  # "Polo Club" non e' un polo
     nome_filtri = it(senza_marca)
-    return {"nome": titolo, "nome_filtri": nome_filtri, "prezzo": float(pr) if pr is not None else None,
+    return {"nome": titolo, "categoria": it(categoria_da(str(x.get("breadCrumbs") or "").split(">"))), "nome_filtri": nome_filtri, "prezzo": float(pr) if pr is not None else None,
             "listino": f"{lp:.2f}".replace(".", ",") + " €" if lp else "",
             "composizione": it(attr.get("Fabric Type", ""), FIBRE_EN_IT) if re.search(r"\d\s*%|%\s*\d", attr.get("Fabric Type", "")) or
             re.search(r"cotton|polyester|acrylic|wool|polyamide|viscose|linen|silk|elastane", attr.get("Fabric Type", ""), re.I) else "",
@@ -224,7 +225,7 @@ def riga_apify(s, url, taglia):
     else:
         disp = f"elencate: {elenco}; stock per taglia non verificato"
     prezzo = "da verificare" if s["prezzo"] is None else f"{s['prezzo']:.2f}"
-    campi = (s["nome"][:120], prezzo, s["colore"] or "-", s["composizione"] or "da verificare", disp, s["vestibilita"] or "non indicata", url,
+    campi = (con_categoria(s["nome"][:120], s.get("categoria", "")), prezzo, s["colore"] or "-", s["composizione"] or "da verificare", disp, s["vestibilita"] or "non indicata", url,
              s["immagine"] or "-", s["collo"] or "non indicato", s["venditore"] or "non indicato", s["voto"] or "-", s["recensioni"] or "-")
     return " | ".join(str(x).replace("|", "/").replace("\n", " ").strip() for x in campi)
 
@@ -324,6 +325,12 @@ def autotest():
     ac = scheda_apify(ap(attributes=[{"key": "Fabric Type", "value": "74% acrylic, 26% cotton"}]))
     assert motivo_scarto(ac["nome_filtri"], ac, "", 20, 100, "") == "fibre"
     assert scheda_apify(ap(attributes=[], variantDetails=[]))["composizione"] == ""
+    t = "<title>Marca Modello, Pantaloni, Uomo, Denim, 34W / 32L : Amazon.it: Moda</title>"
+    assert scheda(t + page)["categoria"] == "Pantaloni"
+    assert riga(scheda(t + page), "u", "").startswith("Marca Maglione & co [cat: Pantaloni] | ")
+    c = scheda_apify(ap(breadCrumbs="Moda > Uomo > Abbigliamento > Pantaloni"))
+    assert c["categoria"] == "Abbigliamento > Pantaloni" and riga_apify(c, "u", "").split(" | ")[0].endswith("[cat: Abbigliamento > Pantaloni]")
+    assert motivo_scarto(c["nome_filtri"], c, "", 20, 100, "", "pantalon") is None
     print("autotest ok")
 
 

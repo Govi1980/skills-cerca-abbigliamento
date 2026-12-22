@@ -5,6 +5,7 @@ Istruzioni per i sub-agenti della skill `cerca-abbigliamento`. Il principale le 
 Ogni sub-agente scrive i suoi candidati in `<cartella>/<negozio>.jsonl` e NON li restituisce in chat. Nome file: negozio in minuscolo, senza spazi (`doppelganger`, `spadaroma`, `danjohn`, `ovs`, `zara`, `zalando`, `vinted`, `decathlon`, `amazon`).
 Una riga JSON per candidato, con queste chiavi:
 - `negozio` (nome visibile), `titolo`, `prezzo` (numero, senza €), `colore`, `composizione`, `vestibilita`, `link`;
+- `categoria`: quella che il negozio dichiara nella scheda o nelle briciole (es. "Pantaloni > Chino"), non dedotta dal titolo; "-" se manca;
 - `taglia`: "<taglia> disponibile", "<taglia> non disponibile" o "<taglia> non verificata" (es. "L disponibile");
 - `stato` (solo Vinted);
 - solo per i migliori N: `immagine`, `misure`, `recensioni`, `note_recensioni`.
