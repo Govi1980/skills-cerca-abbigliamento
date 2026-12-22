@@ -16,6 +16,15 @@ from pathlib import Path
 NEGOZI = [("spadaroma", r"spada\s*roma"), ("danjohn", r"dan\s*john"), ("doppelganger", r"doppelganger"),
           ("decathlon", r"decathlon"), ("zalando", r"zalando"), ("amazon", r"amazon"),
           ("vinted", r"vinted"), ("zara", r"\bzara\b"), ("ovs", r"\bovs\b")]
+# USD per milione di token: input, cache scritta 5 minuti, cache scritta 1 ora, cache letta, output.
+# Da https://platform.claude.com/docs/en/about-claude/pricing, lette il 2026-12-22. Modello assente = costo non calcolato.
+TARIFFE = {"claude-fable-5-2": (8, 10, 16, .2, 40), "claude-fable-5-1": (10, 12.5, 20, .25, 50), "claude-fable-5": (10, 12.5, 20, 1, 50),
+           **dict.fromkeys(("claude-opus-5-6", "claude-opus-5-5"), (4, 5, 8, .2, 20)),
+           **dict.fromkeys(("claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5"), (5, 6.25, 10, .5, 25)),
+           **dict.fromkeys(("claude-sonnet-5-6", "claude-sonnet-5-5"), (2, 2.5, 4, .1, 10)), "claude-sonnet-5": (2, 2.5, 4, .2, 10),
+           **dict.fromkeys(("claude-sonnet-4-6", "claude-sonnet-4-5"), (3, 3.75, 6, .3, 15)),
+           "claude-haiku-5-5": (.1, .125, .2, .01, .5), "claude-haiku-4-5": (1, 1.25, 2, .1, 5)}
+HAIKU_55_LUNGO = (.5, .625, 1, .05, 2.5)  # Haiku 5.5 con piu' di 100.000 token di prompt
 CAMPI = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 
 
@@ -35,9 +44,22 @@ def testo(m):
     return ""
 
 
+def costo_usd(modello, u):
+    """Costo di un messaggio alle tariffe API, o None se il modello non e' in TARIFFE."""
+    modello = re.sub(r"(-\d{8}|\[.*\])$", "", str(modello or ""))
+    t = TARIFFE.get(modello)
+    if not t:
+        return None
+    n = [int(u.get(k) or 0) for k in CAMPI]
+    if modello == "claude-haiku-5-5" and n[0] + n[2] + n[3] > 100_000:
+        t = HAIKU_55_LUNGO
+    ora = min(n[2], int((u.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0))
+    return (n[0] * t[0] + (n[2] - ora) * t[1] + ora * t[2] + n[3] * t[3] + n[1] * t[4]) / 1e6
+
+
 def leggi(path, da):
     """Una voce per file: token (ultima occorrenza di ogni id, lo streaming ripete le righe), orari, modelli, negozio."""
-    usi, orari, modelli, primo = {}, [], set(), ""
+    usi, orari, modelli, primo, di = {}, [], set(), "", {}
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             for riga in f:
@@ -57,7 +79,8 @@ def leggi(path, da):
                     orari.append(t)
                 u = m.get("usage")
                 if e.get("type") == "assistant" and isinstance(u, dict):
-                    usi[m.get("id") or f"{path}:{len(usi)}"] = u
+                    chiave = m.get("id") or f"{path}:{len(usi)}"
+                    usi[chiave], di[chiave] = u, m.get("model")
                     if m.get("model"):
                         modelli.add(str(m["model"]))
     except OSError:
@@ -65,7 +88,9 @@ def leggi(path, da):
     tot = {k: sum(int(u.get(k) or 0) for u in usi.values()) for k in CAMPI}
     dur = int((max(orari) - min(orari)).total_seconds()) if len(orari) > 1 else 0
     neg = next((n for n, rx in NEGOZI if re.search(rx, primo)), "-")
-    return {"tot": tot, "n": len(usi), "dur": dur, "mod": modelli, "neg": neg}
+    costi = {k: costo_usd(di[k], u) for k, u in usi.items()}
+    return {"tot": tot, "n": len(usi), "dur": dur, "mod": modelli, "neg": neg, "usd": sum(c or 0 for c in costi.values()),
+            "senza_tariffa": {str(di[k]) for k, c in costi.items() if c is None and sum(int(usi[k].get(x) or 0) for x in CAMPI)}}
 
 
 def riga(nome, v, extra=""):

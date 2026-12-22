@@ -89,7 +89,7 @@ Regole:
 
 - La disponibilità è online (taglie ordinabili e data di consegna). Lo stock per singolo negozio fisico NON è letto da questa skill.
 - I prezzi sono quelli del momento della lettura.
-- Se Firecrawl restituisce errore o pagina vuota, riprova una volta con `proxy: "stealth"`; se fallisce ancora, dai all'utente il link di ricerca da aprire a mano.
+- Se Firecrawl restituisce errore o pagina vuota, dai all'utente il link di ricerca da aprire a mano: niente proxy per aggirare il blocco.
 - La skill non acquista, non aggiunge al carrello e non fa login.
 
 ## Verificato

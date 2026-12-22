@@ -13,9 +13,9 @@ flowchart TD
   end
 
   subgraph TAB["Uso diretto del plugin: output tabella"]
-    O -- "tabella" --> T["PASSO 5 - Unisce, scarta, toglie doppioni<br/>voto base 0-10 a ogni candidato:<br/>solo qualità oggettiva, senza gradimento"]
+    O -- "tabella" --> T["PASSO 5 - Unisce, scarta, toglie doppioni<br/>Claude dà la qualità 0-10 e nomina i capi del guardaroba;<br/>filtra.py verifica calcola voto base e totale, senza tetto"]
     T --> U{"Voto base 7 o più?"}
-    U -- "Sì" --> V["Tabella di tutti i prodotti con voto base 7 o più<br/>nessun tetto di numero<br/>ordine: voto, poi prezzo<br/>Maglioni: bonus e malus con motivo<br/>(gradimento, abbinamento, complementarietà<br/>letti dal guardaroba a runtime, solo in locale)<br/>ordine = somma, colonna totale<br/>+ Miglior scelta + esito per negozio + criteri usati"]
+    U -- "Sì" --> V["Tabella di tutti i prodotti con voto base 7 o più<br/>nessun tetto di numero<br/>ordine: voto, poi prezzo<br/>voto base = qualità + abbinamento + complementarietà + doppione<br/>(guardaroba letto a runtime, solo in locale)<br/>totale = voto base + gradimento (maglioni)<br/>+ Miglior scelta + esito per negozio + criteri usati"]
     U -- "Nessuno" --> U1["Mostra i migliori, al massimo 5,<br/>con avviso 'Nessun capo raggiunge il voto 7'"]
   end
 

@@ -49,4 +49,4 @@ Una riga per prodotto:
 - Massimo 5 in `tabella`; in `grezzo` tutti i pertinenti (fino a 10 per ricerca).
 
 ## Errori
-Se nessun livello legge: esito `errore` con il motivo (Firecrawl: riprova con `proxy:"stealth"` una volta, avvisando del costo). Non inventare dati: "non indicato".
+Se nessun livello legge: esito `errore` con il motivo, senza proxy per aggirare il blocco. Non inventare dati: "non indicato".
