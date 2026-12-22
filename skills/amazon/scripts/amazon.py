@@ -74,15 +74,42 @@ def taglie(page):
     if not out:  # menu a tendina
         for classe, nome in re.findall(r'<option[^>]*class="(dropdown\w+)"[^>]*>([^<]+)<', page):
             out[nome.strip()] = classe != "dropdownUnavailable"
-    return out
+    return out or taglie_mobile(page)
+
+
+def stato(page, chiave):
+    """Un blocco <script type="a-state"> del layout mobile; {} se manca o non e' JSON."""
+    m = re.search(rf'data-a-state="{{&quot;key&quot;:&quot;{chiave}&quot;}}">(.*?)</script>', page, re.S)
+    try:
+        return json.loads(m.group(1)) if m else {}
+    except ValueError:
+        return {}
+
+
+def taglie_mobile(page):
+    """Layout mobile: la lista visibile e' vuota, taglie e disponibilita' stanno nel JSON. Per il colore aperto:
+    disponibile = la combinazione taglia+colore esiste e il suo ASIN non e' UNAVAILABLE. Manca un blocco: {}."""
+    k = "twister-plus-mobile-inline-twister"
+    ordine = stato(page, k + "-dim-list").get("key", [])
+    scelte = stato(page, k).get("selectedDimensions", {})
+    asin = stato(page, k + "-dims-to-asin-list")
+    offerte = stato(page, k + "-featured-offer-asins-data")
+    if "size_name" not in ordine or not (asin and offerte and all(d in scelte for d in ordine if d != "size_name")):
+        return {}
+    i = ordine.index("size_name")
+    motivi = offerte.get("secondaryViewReasonByAsin", {})
+    ok = {c.split(":")[i] for c, a in asin.items() if motivi.get(a) != "UNAVAILABLE"
+          and all(v == str(scelte.get(d)) for d, v in zip(ordine, c.split(":")) if d != "size_name")}
+    return {n: str(x) in ok for x, n in enumerate(stato(page, k + "-dim-val-list").get("size_name", []))}
 
 
 def scheda(page):
-    nome = primo(r'id="productTitle"[^>]*>([^<]+)<', page)
+    # desktop: id="productTitle"; mobile (lo User-Agent e' un iPhone): id="title"
+    nome = primo(r'id="productTitle"[^>]*>([^<]+)<', page) or primo(r'id="title"[^>]*>([^<]+)<', page)
     if not nome:
         return None
     fatti = " ".join(blocco_id(page, i, 7000) for i in (
-        "productFactsDesktopExpander", "productFactsDesktop_feature_div", "productOverview_feature_div",
+        "productFacts_T1_feature_div", "productFactsDesktopExpander", "productFactsDesktop_feature_div", "productOverview_feature_div",
         "detailBullets_feature_div", "prodDetails", "feature-bullets", "features_and_specs"))
     fatti = testo(re.sub(r"</(li|tr|div|h\d|p|ul|table)>", " ¦ ", fatti))  # fine di riga = fine del valore
     FINE = (r"(?= ?¦| Istruzioni | Tipo di | Paese | Informazioni | Lunghezza | Collo |Vestibilit| Manic| Polsini | Stile | Chiusura "
@@ -103,9 +130,10 @@ def scheda(page):
             "collo": campo("Tipo di collo", "Collo :", "Still?e del colletto", "Tipo di scollo", "Stile del collo"), "vestibilita": campo("Tipo di vestibilità", "Tipo di forma", "Vestibilità"),
             "chiusura": campo("Tipo di chiusura"), "taglie": taglie(page),
             "colore": primo(r'id="inline-twister-expanded-dimension-text-color_name"[^>]*>([^<]+)<', page),
-            "venditore": vend, "voto": primo(r'id="acrPopover"[^>]*title="([\d,]+) su', page),
-            "recensioni": primo(r'id="acrCustomerReviewText"[^>]*>\(?([\d.]+)', page),
-            "immagine": primo(r'data-old-hires="(https://[^"]+)"', page)}
+            "venditore": vend,
+            "voto": primo(r'id="acrPopover"[^>]*title="([\d,]+) su', page) or primo(r'id="acrCustomerReviewLink".{0,600}?a-icon-alt">([\d,]+) su', page),
+            "recensioni": primo(r'id="acrCustomerReviewText"[^>]*>\(?([\d.]+)', page) or primo(r'id="acrCustomerReviewLink".{0,900}?aria-label="([\d.]+) Recension', page),
+            "immagine": primo(r'data-old-hires="(https://[^"]+)"', page) or primo(r'id="main-image"[^>]*data-a-hires="(https://[^"]+)"', page)}
 
 
 def riga(s, url, taglia):
@@ -331,6 +359,21 @@ def autotest():
     c = scheda_apify(ap(breadCrumbs="Moda > Uomo > Abbigliamento > Pantaloni"))
     assert c["categoria"] == "Abbigliamento > Pantaloni" and riga_apify(c, "u", "").split(" | ")[0].endswith("[cat: Abbigliamento > Pantaloni]")
     assert motivo_scarto(c["nome_filtri"], c, "", 20, 100, "", "pantalon") is None
+    # layout mobile (User-Agent iPhone): titolo in id="title", taglie nel JSON a-state
+    st = lambda k, v: f'<script type="a-state" data-a-state="{{&quot;key&quot;:&quot;twister-plus-mobile-inline-twister{k}&quot;}}">{json.dumps(v)}</script>'
+    mobile = ('<h1><span id="title" class="a-color-base"> Marca Chino </span></h1><span class="priceToPay"><span class="a-price-whole">59<span>,</span></span><span class="a-price-fraction">99</span></span>'
+              '<div id="productFacts_T1_feature_div"><div role="listitem"><div><span>Composizione materiale</span></div> <div><span>98% Cotone, 2% Elastan</span></div> </div></div>'
+              '<a id="acrCustomerReviewLink"><i><span class="a-icon-alt">4,2 su 5 stelle</span></i> <span aria-label="433 Recensioni"> (433) </span></a>'
+              '<img id="main-image" data-a-image-name="mainImage" data-a-hires="https://m.media-amazon.com/images/I/b.jpg"/>'
+              + st("", {"selectedDimensions": {"size_name": 1, "color_name": 1}}) + st("-dim-list", {"key": ["size_name", "color_name"]})
+              + st("-dim-val-list", {"size_name": ["30W / 32L", "32W / 32L", "34W / 32L", "36W / 32L"], "color_name": ["Nero", "Blu"]})
+              + st("-dims-to-asin-list", {"0:1": "B000000010", "1:1": "B000000011", "2:1": "B000000012", "3:0": "B000000013"}))
+    offerte = st("-featured-offer-asins-data", {"secondaryViewReasonByAsin": {"B000000010": "FEATURED_OFFER_DISQUALIFIED", "B000000012": "UNAVAILABLE"}})
+    sm = scheda(mobile + offerte)
+    assert sm and sm["nome"] == "Marca Chino" and sm["prezzo"] == 59.99 and sm["composizione"] == "98% Cotone, 2% Elastan"
+    assert sm["taglie"] == {"30W / 32L": True, "32W / 32L": True, "34W / 32L": False, "36W / 32L": False}  # 36W esiste solo in altro colore
+    assert sm["voto"] == "4,2" and sm["recensioni"] == "433" and sm["immagine"].endswith("b.jpg")
+    assert scheda(mobile)["taglie"] == {}  # senza il blocco disponibilita': da verificare, non "tutte disponibili"
     print("autotest ok")
 
 
