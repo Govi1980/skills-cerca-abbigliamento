@@ -487,6 +487,8 @@ def autotest():
     assert composizione("100% ACRILICA")[1] == 100 and composizione("cashmere, lana, percentuali non indicate")[0] == "nominale"
     assert composizione("52% poliestere 36% acrilica 10% lana 2% elastan")[1] == 90
     assert composizione("Cotone 98% Elastan 2%")[1] == 2
+    assert composizione("Cotone (10%), Poliestere (90%)")[:2] == ("verificata", 90)  # percentuale tra parentesi dopo il nome
+    assert composizione("100% lino (fodera 65% poliestere, 35% cotone)")[:2] == ("verificata", 0)
     assert composizione("ESTERNO: 100% COTONE - FODERA: 100% POLIESTERE - IMBOTTITURA: 100% POLIESTERE - SPALMATURA: 100% POLIURETANO")[:2] == ("verificata", 0)
     assert composizione("Fodera: 100% poliestere, Esterno: 100% lana")[:2] == ("verificata", 0) and composizione("FODERA: 100% poliestere")[0] == "non_verificata"
     # taglie

@@ -13,7 +13,7 @@ import argparse, json, os, re, sys, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, categoria_da, con_categoria
+from doppelganger import T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, categoria_da, con_categoria, parti_taglia, taglia_chiesta
 
 BASE = "https://www.ovs.it"
 API = BASE + "/on/demandware.store/Sites-ovs-Site/it_IT/ProductApi-Product"
@@ -112,13 +112,13 @@ def cerca(a):
             schede.update(zip(altri, ex.map(scheda, altri)))
         chiamate += len(altri)
         liberi = [c["displayValue"] for c in colori
-                  if any(not a.taglia or t.upper() in lista_taglie(a.taglia) for t in taglie_libere(schede[c["productId"]]))]
+                  if any(not a.taglia or taglia_chiesta(t, lista_taglie(a.taglia)) for t in taglie_libere(schede[c["productId"]]))]
         if not liberi:
             sc["taglia"] += 1; continue
         img = ((p.get("imgs") or {}).get("urls") or ["-"])[0]
         ok.append((prezzo or 0.0, " | ".join(str(x).replace("|", "/").replace("\n", " ").strip() for x in (
             con_categoria(nome, categoria(p)), f"{prezzo:.2f}" if prezzo is not None else "-", ", ".join(liberi), comp[:160] or "da verificare",
-            ", ".join(f"{t} " + ("disponibile" if any(t in {x.upper() for x in taglie_libere(schede[c["productId"]])} for c in colori) else "non disponibile")
+            ", ".join(f"{t} " + ("disponibile" if any(t in set().union(*map(parti_taglia, taglie_libere(schede[c["productId"]]))) for c in colori) else "non disponibile")
                       for t in lista_taglie(a.taglia)) if a.taglia else "-", vest or "-", url_di(p), img))))
     for _, riga in sorted(ok, key=lambda x: x[0]):
         print(riga)
@@ -143,7 +143,9 @@ def autotest():
         {"displayValue": "M", "selectable": True, "isOutOfStock": False},
         {"displayValue": "L", "selectable": True, "isOutOfStock": True}]}]}
     assert taglie_libere(p) == ["M"]
+    assert taglia_chiesta("32W / 32L", ["32W"]) and taglia_chiesta("32W / 32L", ["32L"]) and not taglia_chiesta("32W / 32L", ["46"])
     assert fibre_non_naturali("100% ACRILICA")[0] == 100
+    assert fibre_non_naturali("Cotone (10%), Poliestere (90%)") == (90, False)
     assert fibre_non_naturali("52% poliestere 36% acrilica 10% lana 2% elastan")[0] == 90
     assert categoria({"primaryCategoryUrl": "/it/it/c/uomo/abbigliamento/pantaloni/pantaloni-chino/"}) == "pantaloni > pantaloni chino"
     assert categoria({}) == ""

@@ -12,7 +12,7 @@ Al primo 403/429 o CAPTCHA si ferma: nessun nuovo tentativo, nessun aggiramento.
 import argparse, html, json, os, re, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, categoria_da, con_categoria, tipo_ok
+from doppelganger import T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, categoria_da, con_categoria, tipo_ok, parti_taglia, taglia_chiesta
 
 BASE = "https://www.zalando.it"
 JINA = "https://r.jina.ai/"
@@ -113,7 +113,7 @@ def motivo_scarto(nome, s, escludi, fibre, budget, taglia, tipo=""):
     nn, certo = fibre_non_naturali(comp)
     if certo or (nn is not None and nn > fibre):
         return "fibre"
-    if taglia and s.get("taglie") and not any(ok for t, ok in s["taglie"].items() if t.upper() in lista_taglie(taglia)):
+    if taglia and s.get("taglie") and not any(ok for t, ok in s["taglie"].items() if taglia_chiesta(t, lista_taglie(taglia))):
         return "taglia"
 
 
@@ -124,8 +124,8 @@ def mancanti(s, taglia):
 
 def dispo(taglie, taglia):
     """'L disponibile, XL non disponibile' per ogni taglia richiesta (le non elencate dal negozio: non verificata)."""
-    return ", ".join(f"{t} " + ("non verificata" if t not in {x.upper() for x in taglie} else
-                               "disponibile" if any(ok for x, ok in taglie.items() if x.upper() == t) else "non disponibile")
+    return ", ".join(f"{t} " + ("non verificata" if not any(t in parti_taglia(x) for x in taglie) else
+                               "disponibile" if any(ok for x, ok in taglie.items() if t in parti_taglia(x)) else "non disponibile")
                      for t in lista_taglie(taglia))
 
 
@@ -236,6 +236,11 @@ def argomenti(max_schede, autotest_fn):
 
 def autotest():
     """Senza rete."""
+    # taglia a piu' misure ("32W / 32L"): vale per ognuna, non solo per l'etichetta intera
+    sp = dict(nome="Chino", prezzo=40.0, composizione="100% cotone", taglie={"32W / 32L": True, "34W / 32L": False})
+    assert motivo_scarto("Chino", sp, "", 20, 100, "32W") is None and motivo_scarto("Chino", sp, "", 20, 100, "32L") is None
+    assert motivo_scarto("Chino", sp, "", 20, 100, "30W") == "taglia"
+    assert dispo(sp["taglie"], "32W, 34W, 30W") == "32W disponibile, 34W non disponibile, 30W non verificata"
     ld = json.dumps({"@type": "ProductGroup", "name": "Maglione", "brand": {"name": "B"}, "color": "brown/marrone", "description": "d",
                      "hasVariant": [{"size": "M", "offers": {"price": "29.39", "availability": "https://schema.org/InStock"}},
                                     {"size": "L", "offers": {"price": "29.39", "availability": "https://schema.org/OutOfStock"}}]})
