@@ -74,7 +74,8 @@ def leggi(cartella):
                 d[k.strip()] = valida(k.strip(), v)
             except ValueError as e:
                 errori.append(f"{nome}: {e}")
-        dati[nome[:-4]] = d
+        if d:  # file senza nessuna chiave valida (prove, "dry"): non e' un negozio
+            dati[nome[:-4]] = d
     return dati, errori
 
 
