@@ -228,6 +228,49 @@ def proprieta_ricerca(r, a, nome_file):
     return p
 
 
+def fmt(x):
+    return ("%g" % round(x, 2)).replace(".", ",")
+
+
+def riga_voti(v):
+    """Prima riga di 'Dettaglio esito': solo i numeri che lo script ha calcolato (abb, dop, comp, bonus, totale) e
+    le etichette scritte dal modello (bonus_voce). Voci a 0 omesse; senza dati niente riga."""
+    if v.get("esito") == "escluso" or v.get("totale") is None:
+        return ""
+    pos, neg = [], []
+    b = num(v.get("bonus")) or 0
+    if b:
+        pos.append(("Bonus " + str(v["bonus_voce"]).strip() + " " if v.get("bonus_voce") else "Bonus ") + f"+{fmt(b)}")
+    a = num(v.get("abb")) or 0
+    if a:
+        pos.append(f"abbinamento +{fmt(a)}")
+    for k, nome in (("dop", "doppione"), ("comp", "complementarietà")):
+        x = num(v.get(k)) or 0
+        if x:
+            neg.append(f"{fmt(x)} {nome}")
+    parti = []
+    if pos:
+        parti.append(", ".join(pos) + ".")
+    if neg:
+        parti.append("Malus " + ", ".join(neg) + ".")
+    parti.append(f"Totale {fmt(num(v['totale']))}.")
+    return " ".join(parti)
+
+
+def stato_guardaroba(v):
+    """'Assente nel guardaroba' / 'Doppione nel guardaroba' / 'Simile a X nel guardaroba', col fatto (guardaroba_nota) se c'e'.
+    Solo se il capo e' stato confrontato (abb, simile_a o presente compilati): senza dati niente."""
+    if v.get("esito") == "escluso" or not (v.get("abb") is not None or v.get("simile_a") or v.get("presente") is not None):
+        return ""
+    if v.get("presente") is True:
+        t = "Doppione nel guardaroba" + (f" ({v['simile_a']})" if v.get("simile_a") else "")
+    elif v.get("simile_a"):
+        t = f"Simile a {v['simile_a']} nel guardaroba"
+    else:
+        t = "Assente nel guardaroba"
+    return t + (f". {str(v['guardaroba_nota']).strip()}" if v.get("guardaroba_nota") else ".")
+
+
 def proprieta_capo(v, c, guardaroba, rel_ricerca):
     """v = riga di voti, c = candidato di candidati.json (o {})."""
     titolo = c.get("titolo") or v.get("titolo") or "capo"
@@ -241,8 +284,9 @@ def proprieta_capo(v, c, guardaroba, rel_ricerca):
         x = num(v.get(chiave))
         if x is not None:
             p[campo] = P_NUM(x)
-    if motivo:
-        p["Dettaglio esito"] = P_TESTO(motivo)
+    blocchi = [x for x in (riga_voti(v), motivo, stato_guardaroba(v)) if x]
+    if blocchi:
+        p["Dettaglio esito"] = P_TESTO("\n\n".join(blocchi))
     if c.get("link"):
         p["Link prodotto"] = P_URL(c["link"])
     foto = c.get("immagine")
@@ -259,8 +303,10 @@ def proprieta_capo(v, c, guardaroba, rel_ricerca):
     if isinstance(taglie, str) and taglie.strip():
         p["Taglie"] = P_TESTO(taglie)
     for chiave, campo in (("fit", "Fit"), ("colore", "Colore"), ("contesto", "Contesto")):
-        if v.get(chiave):
-            p[campo] = P_TESTO(v[chiave])
+        voto = num(v.get(chiave + "_voto"))
+        if v.get(chiave) or voto is not None:
+            # il voto (0-10) precede il testo: "8 | regular fit"; le proprieta' restano testo
+            p[campo] = P_TESTO((fmt(voto) + " | " if voto is not None else "") + str(v.get(chiave) or ""))
     if v.get("effetto"):
         p["Effetto sulla mia immagine"] = P_TESTO(v["effetto"])
     if v.get("rischi"):
@@ -641,6 +687,13 @@ def autotest():
               taglie="L (3 pezzi), XL (esaurita)", presente=False, abbina_a=["Pantalone Blu"], abbinamenti=["Chino beige https://z/9"])
     cx = proprieta_capo(v2, {}, {norm("Pantalone Blu"): "g2"}, None)
     assert cx["Fit"]["rich_text"][0]["text"]["content"] == "regolare" and cx["Contesto"] and cx["Colore"] and cx["Taglie"]["rich_text"][0]["text"]["content"].startswith("L (3")
+    v3 = dict(v2, fit_voto=8, colore_voto=9, contesto_voto=8.5, bonus=1.5, bonus_voce="serafino", abb=1, dop=-1, comp=0, totale=11,
+              presente=True, simile_a="MaglioneMarrone", motivo="Scelta consigliata.", guardaroba_nota="nessun capo di questo colore")
+    c3 = proprieta_capo(v3, {}, {}, None)
+    assert c3["Fit"]["rich_text"][0]["text"]["content"] == "8 | regolare" and c3["Contesto"]["rich_text"][0]["text"]["content"].startswith("8,5 | ")
+    assert c3["Dettaglio esito"]["rich_text"][0]["text"]["content"] == ("Bonus serafino +1,5, abbinamento +1. Malus -1 doppione. Totale 11."
+        "\n\nScelta consigliata.\n\nDoppione nel guardaroba (MaglioneMarrone). nessun capo di questo colore")
+    assert stato_guardaroba(dict(abb=0, presente=False)) == "Assente nel guardaroba." and stato_guardaroba(dict(bonus=1)) == ""
     assert cx["Effetto sulla mia immagine"] and cx["Dettagli tecnici o rischi"] and cx["Presente nel guardaroba"]["checkbox"] is False
     orig = globals()["scarica"]
     globals()["scarica"] = lambda url, timeout=20: (b"\xff\xd8\xff", "image/jpeg") if "ok.jpg" in url else None
