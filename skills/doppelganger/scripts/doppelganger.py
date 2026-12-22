@@ -133,6 +133,17 @@ def lista_taglie(t):
     return list(dict.fromkeys(x.strip().upper() for x in re.split(r"[,;]", t or "") if x.strip()))
 
 
+def parti_taglia(etichetta):
+    """'32W / 32L' -> {'32W / 32L', '32W', '32L'}: una taglia a piu' misure vale per ognuna (vita, lunghezza, taglia italiana)."""
+    e = str(etichetta or "").strip().upper()
+    return {e, *(x for x in re.split(r"[\s/]+", e) if x)} if e else set()
+
+
+def taglia_chiesta(etichetta, richieste):
+    """True se l'etichetta del negozio (anche "32W / 32L") contiene una delle taglie richieste."""
+    return bool(parti_taglia(etichetta) & set(richieste))
+
+
 def decide_it(taglia, richieste):
     """True se l'annuncio dichiara la taglia italiana ("IT 44") e si cercano taglie numeriche: il numero W non conta."""
     return bool(re.search(r"\bIT \d{2}\b", taglia, re.I)) and any(t.isdigit() for t in richieste)
@@ -166,8 +177,9 @@ PARTI = re.compile(r"\b(?P<interna>(?:materiale\s+dell\W?\s*)?(?:fodera|lining|i
 
 
 def stoffa_esterna(comp):
-    """Testi delle sole parti esterne del capo: via fodera, imbottitura, spalmatura e altre parti, prima o dopo che siano scritte."""
-    comp, parti, inizio, interna = comp or "", [], 0, False
+    """Testi delle sole parti esterne del capo: via fodera, imbottitura, spalmatura e altre parti, prima o dopo che siano scritte.
+    "Cotone (10%), Poliestere (90%)" si legge come "10% Cotone, 90% Poliestere"."""
+    comp, parti, inizio, interna = re.sub(r"([a-zà-ù][a-zà-ù\-]*)\s*\(\s*(\d{1,3}(?:[.,]\d+)?)\s*%\s*\)", r"\2% \1", comp or "", flags=re.I), [], 0, False
     for m in [*PARTI.finditer(comp), None]:
         pezzo = comp[inizio:m.start() if m else len(comp)]
         if interna:  # la parte interna finisce a ; . o ): quello che segue e' di nuovo esterno solo se ha percentuali
@@ -249,7 +261,7 @@ def cerca(a):
         colori = [v["value"] for v in va.get("color", {}).get("values", [])] or [None]
         taglie = [v["value"] for v in va.get("size", {}).get("values", [])] or [None]
         if a.taglia:
-            taglie = [t for t in taglie if t and t.upper() in lista_taglie(a.taglia)]
+            taglie = [t for t in taglie if t and taglia_chiesta(t, lista_taglie(a.taglia))]
             if not taglie:
                 sc["taglia"] += 1; continue
 
