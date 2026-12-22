@@ -284,7 +284,8 @@ def proprieta_capo(v, c, guardaroba, rel_ricerca):
         x = num(v.get(chiave))
         if x is not None:
             p[campo] = P_NUM(x)
-    blocchi = [x for x in (riga_voti(v), motivo, stato_guardaroba(v)) if x]
+    consiglio = f"Consiglio acquisto al {fmt(num(v['consiglio']))}%" if v.get("esito") != "escluso" and num(v.get("consiglio")) is not None else ""
+    blocchi = [x for x in (riga_voti(v), consiglio or motivo, stato_guardaroba(v)) if x]
     if blocchi:
         p["Dettaglio esito"] = P_TESTO("\n\n".join(blocchi))
     if c.get("link"):
@@ -317,8 +318,9 @@ def proprieta_capo(v, c, guardaroba, rel_ricerca):
     testi = []
     for x in v.get("abbinamenti", []) or []:
         testi.append(str(x))
+    nota_ab = ("\n\n" + str(v["abbinamenti_nota"]).strip()) if testi and v.get("abbinamenti_nota") else ""  # dopo una riga vuota
     if testi:
-        p["Abbinamenti (link prodotti)"] = P_TESTO("\n".join(testi))
+        p["Abbinamenti (link prodotti)"] = P_TESTO("\n".join(testi) + nota_ab)
     ids, non_trovati = [], []
     for nome in v.get("abbina_a", []) or []:
         pid = guardaroba.get(norm(nome))
@@ -327,7 +329,7 @@ def proprieta_capo(v, c, guardaroba, rel_ricerca):
         p["Abbinamenti (guardaroba)"] = P_REL(ids)
     if non_trovati:
         extra = "Abbinato a (non in Guardaroba): " + ", ".join(non_trovati)
-        p["Abbinamenti (link prodotti)"] = P_TESTO(("\n".join(testi) + "\n" if testi else "") + extra)
+        p["Abbinamenti (link prodotti)"] = P_TESTO(("\n".join(testi) + "\n" if testi else "") + extra + nota_ab)
     simile = v.get("simile_a")
     if not simile:
         m = re.search(r"simile a (\w+)", motivo or "")
@@ -688,11 +690,12 @@ def autotest():
     cx = proprieta_capo(v2, {}, {norm("Pantalone Blu"): "g2"}, None)
     assert cx["Fit"]["rich_text"][0]["text"]["content"] == "regolare" and cx["Contesto"] and cx["Colore"] and cx["Taglie"]["rich_text"][0]["text"]["content"].startswith("L (3")
     v3 = dict(v2, fit_voto=8, colore_voto=9, contesto_voto=8.5, bonus=1.5, bonus_voce="serafino", abb=1, dop=-1, comp=0, totale=11,
-              presente=True, simile_a="MaglioneMarrone", motivo="Scelta consigliata.", guardaroba_nota="nessun capo di questo colore")
+              presente=True, simile_a="MaglioneMarrone", motivo="Scelta consigliata.", guardaroba_nota="nessun capo di questo colore", consiglio=80, abbinamenti_nota="Caldo e maturo.", abbinamenti=["Chino https://z/9"])
     c3 = proprieta_capo(v3, {}, {}, None)
     assert c3["Fit"]["rich_text"][0]["text"]["content"] == "8 | regolare" and c3["Contesto"]["rich_text"][0]["text"]["content"].startswith("8,5 | ")
     assert c3["Dettaglio esito"]["rich_text"][0]["text"]["content"] == ("Bonus serafino +1,5, abbinamento +1. Malus -1 doppione. Totale 11."
-        "\n\nScelta consigliata.\n\nDoppione nel guardaroba (MaglioneMarrone). nessun capo di questo colore")
+        "\n\nConsiglio acquisto al 80%\n\nDoppione nel guardaroba (MaglioneMarrone). nessun capo di questo colore")
+    assert c3["Abbinamenti (link prodotti)"]["rich_text"][0]["text"]["content"].endswith("\n\nCaldo e maturo.")
     assert stato_guardaroba(dict(abb=0, presente=False)) == "Assente nel guardaroba." and stato_guardaroba(dict(bonus=1)) == ""
     assert cx["Effetto sulla mia immagine"] and cx["Dettagli tecnici o rischi"] and cx["Presente nel guardaroba"]["checkbox"] is False
     orig = globals()["scarica"]
