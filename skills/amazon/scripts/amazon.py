@@ -204,13 +204,53 @@ EN_IT = [(r"crew[- ]?neck|round[- ]?neck", "girocollo"), (r"turtle[- ]?neck|roll
          (r"sweatshirt", "felpa"), (r"t-?shirt|\btee\b", "maglietta"), (r"cardigan", "cardigan"), (r"\bvest\b|waistcoat", "gilet"),
          (r"hood(?:ed|ie)", "cappuccio"), (r"slim fit|slim", "slim"), (r"button(?:s|ed)?\b", "bottoni")]
 FIBRE_EN_IT = [(r"cotton", "cotone"), (r"polyester", "poliestere"), (r"acrylic", "acrilico"), (r"polyamide", "poliammide"),
-               (r"elastane|spandex", "elastan"), (r"wool", "lana"), (r"linen", "lino"), (r"silk", "seta"), (r"viscose", "viscosa")]
+               (r"elastane|spandex", "elastan"), (r"wool", "lana"), (r"linen", "lino"), (r"silk", "seta"), (r"viscose|rayon", "viscosa"),
+               (r"nylon", "poliammide"), (r"cashmere", "cashmere"), (r"leather", "pelle")]
 
 
 def it(testo_en, tabella=EN_IT):
     """Aggiunge i termini italiani che i filtri (regex italiane) si aspettano; l'originale resta."""
     extra = [it_ for pat, it_ in tabella if re.search(pat, testo_en or "", re.I)]
     return (testo_en or "") + (" " + " ".join(extra) if extra else "")
+
+
+FIBRE_RE = r"cotton|polyester|acrylic|polyamide|nylon|elastane|spandex|wool|cashmere|linen|silk|viscose|rayon|modal|lyocell|alpaca|mohair|leather|polyurethane"
+CHIAVI_MATERIALE = re.compile(r"fabric|material|composition|composizione|materiale|tessuto|outer|shell|lining", re.I)
+
+
+def testi_di(v):
+    """Appiattisce un campo dell'Actor (stringa, lista di stringhe o di {key,value}, dizionario) in righe di testo."""
+    if isinstance(v, str):
+        return [v]
+    if isinstance(v, dict):
+        if "key" in v and "value" in v and isinstance(v["value"], (str, int, float)):
+            return [f"{v['key']}: {v['value']}"]
+        return [f"{k}: {x}" for k, x in v.items() if isinstance(x, (str, int, float))] + [t for x in v.values() if isinstance(x, (list, dict)) for t in testi_di(x)]
+    if isinstance(v, list):
+        return [t for x in v for t in testi_di(x)]
+    return []
+
+
+def composizione_apify(x, attr):
+    """Composizione con percentuali: prima gli attributi di materiale/tessuto, poi tabelle specifiche, punti elenco e descrizione.
+    Senza percentuali ma con nomi di fibre, restituisce solo i nomi (come prima); altrimenti vuoto ("da verificare")."""
+    fonti = [f"{k}: {v}" for k, v in attr.items() if CHIAVI_MATERIALE.search(str(k))]
+    fonti += [t for t in testi_di(x.get("productOverview")) if CHIAVI_MATERIALE.search(t)]
+    fonti += testi_di(x.get("features")) + testi_di(x.get("description"))
+    pat = re.compile(rf"(\d{{1,3}}(?:[.,]\d)?)\s*%\s*(?:recycled\s+|virgin\s+|new\s+)?({FIBRE_RE})|({FIBRE_RE})\s*[:(]?\s*(\d{{1,3}})\s*%", re.I)
+    for t in fonti:
+        trovati, tot = [], 0.0
+        for m in pat.finditer(t):  # si ferma a 100%: i valori dopo (fodera, imbottitura) non sono il tessuto esterno
+            trovati.append((m.group(1) or m.group(4), (m.group(2) or m.group(3)).lower()))
+            tot += float(trovati[-1][0].replace(",", "."))
+            if tot >= 99:
+                break
+        if tot >= 90:
+            return it(", ".join(f"{p}% {f}" for p, f in trovati), FIBRE_EN_IT)
+    ft = attr.get("Fabric Type", "")
+    if re.search(r"\d\s*%|%\s*\d", ft) or re.search(FIBRE_RE, ft, re.I):
+        return it(ft, FIBRE_EN_IT)
+    return ""
 
 
 def scheda_apify(x):
@@ -236,8 +276,7 @@ def scheda_apify(x):
     nome_filtri = it(senza_marca)
     return {"nome": titolo, "categoria": it(categoria_da(str(x.get("breadCrumbs") or "").split(">"))), "nome_filtri": nome_filtri, "prezzo": float(pr) if pr is not None else None,
             "listino": f"{lp:.2f}".replace(".", ",") + " €" if lp else "",
-            "composizione": it(attr.get("Fabric Type", ""), FIBRE_EN_IT) if re.search(r"\d\s*%|%\s*\d", attr.get("Fabric Type", "")) or
-            re.search(r"cotton|polyester|acrylic|wool|polyamide|viscose|linen|silk|elastane", attr.get("Fabric Type", ""), re.I) else "",
+            "composizione": composizione_apify(x, attr),
             "collo": it(attr.get("Neck Style", "")), "vestibilita": it(attr.get("Fitting type", "")), "chiusura": it(attr.get("Closure Type", "")),
             "taglie": taglie, "colore": colore, "venditore": (x.get("seller") or {}).get("name", "") if isinstance(x.get("seller"), dict) else (x.get("seller") or ""),
             "voto": str(x.get("stars")).replace(".", ",") if x.get("stars") else "", "recensioni": str(x.get("reviewsCount") or ""),
@@ -353,6 +392,12 @@ def autotest():
     ac = scheda_apify(ap(attributes=[{"key": "Fabric Type", "value": "74% acrylic, 26% cotton"}]))
     assert motivo_scarto(ac["nome_filtri"], ac, "", 20, 100, "") == "fibre"
     assert scheda_apify(ap(attributes=[], variantDetails=[]))["composizione"] == ""
+    # composizione dalle caratteristiche (bullet) o dalla tabella specifiche quando "Fabric Type" non c'e' o non ha percentuali
+    bu = scheda_apify(ap(attributes=[], features=["Warm winter coat", "Material: 60% Wool, 40% Polyester. Lining: 100% polyester"]))
+    assert bu["composizione"].startswith("60% wool, 40% polyester") and "lana" in bu["composizione"] and "100% polyester" not in bu["composizione"]
+    po = scheda_apify(ap(attributes=[], productOverview=[{"key": "Material composition", "value": "80% cotton, 20% nylon"}]))
+    assert "80% cotton" in po["composizione"] and "poliammide" in po["composizione"]
+    assert scheda_apify(ap(attributes=[], features=["Warm coat 50% off"]))["composizione"] == ""  # sconto: non e' una fibra
     t = "<title>Marca Modello, Pantaloni, Uomo, Denim, 34W / 32L : Amazon.it: Moda</title>"
     assert scheda(t + page)["categoria"] == "Pantaloni"
     assert riga(scheda(t + page), "u", "").startswith("Marca Maglione & co [cat: Pantaloni] | ")

@@ -43,7 +43,7 @@ def raccogli(secondi=140):
         costo[nome] = costo.get(nome, 0) + (d.get("usageTotalUsd") or 0)
         q = {"format": "json", "clean": "true"}
         if nome == "amazon":
-            q["fields"] = "asin,title,brand,price,listPrice,stars,reviewsCount,seller,url,domain,detailsComplete,isSponsored,thumbnailImage,attributes,variantAttributes,variantDetails"
+            q["fields"] = "asin,title,brand,price,listPrice,stars,reviewsCount,seller,url,domain,detailsComplete,isSponsored,thumbnailImage,attributes,variantAttributes,variantDetails,features,description,productOverview"
         righe = api("GET", f"/datasets/{d['defaultDatasetId']}/items", q)[0] if d.get("defaultDatasetId") else []
         dati.setdefault(nome, []).extend(righe if isinstance(righe, list) else [])
     for nome, righe in dati.items():
