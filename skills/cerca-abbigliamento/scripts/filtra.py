@@ -38,7 +38,7 @@ NON_NAT = re.compile(r"poliest|polyest|acril|acryl|poliammid|poliamid|polyamid|n
 SCARTI = ("slim", "fibre", "polo", "taglia", "budget", "colore", "altro")
 PREFIX = {"doppelganger": "DP", "spadaroma": "SP", "ovs": "OV", "zara": "ZA", "zalando": "ZL", "vinted": "VI",
           "decathlon": "DE", "amazon": "AM", "danjohn": "DJ"}
-VINTED_OK = ("nuovo con cartellino", "nuovo senza cartellino", "ottimo")
+VINTED_OK = ("nuovo con cartellino", "nuovo senza cartellino", "ottimo", "ottime")
 
 # Profilo maglione: tipo giusto e capi che non lo sono (la lingua e' quella dei titoli dei negozi).
 TIPO_MAGLIONE = r"maglion|pullover|\bmaglia\b|cardigan|sweater|knit|\bpull\b|serafino|henley|jumper|dolcevita|lupetto|girocollo"
@@ -403,6 +403,10 @@ def autotest():
     assert v(titolo="Gilet in lana")["scarti"]
     r = v(titolo="Maglia collo a serafino 100% lana", composizione="100% lana", taglia="XL disponibile")
     assert not r["scarti"] and r["taglie"]["XL"] == "disponibile" and r["taglie"]["L"] == "non verificata"
+    # stato Vinted: vinted.py scrive "Ottime" (etichetta del sito), i sub-agenti "Ottimo"
+    for s in ("Ottime", "Ottimo", "Nuovo con cartellino"):
+        assert v(titolo="Pullover", negozio="Vinted", stato=s)["scarti"] == [], s
+    assert v(titolo="Pullover", negozio="Vinted", stato="Buone")["scarti"][0][0] == "altro"
     # esiti per negozio
     assert esito_negozio("a", None, None, {}, 0).startswith("FALLITO")
     assert esito_negozio("a", [], None, {}, 0) == "nessun risultato (file vuoto)"

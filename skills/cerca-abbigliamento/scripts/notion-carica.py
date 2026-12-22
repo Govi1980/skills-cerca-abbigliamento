@@ -41,6 +41,7 @@ TIPOLOGIE = ["Maglione", "Cardigan", "Cardigan a V", "Serafino", "Trecce", "Cost
 
 def norm(s):
     s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower()
+    s = re.sub(r"\.(jpe?g|png|webp|heic)\s*$", "", s)  # nome file della foto = titolo Notion senza estensione
     return re.sub(r"[^a-z0-9]+", "", s)
 
 
@@ -612,6 +613,11 @@ def autotest():
     assert "Capo simile in guardaroba" not in proprieta_capo(r["voti"][1], {}, {}, None)
     ab = proprieta_capo(dict(r["voti"][0], abbina_a=["Pantalone Blu", "Boh"], abbinamenti=["https://z/2"]), {}, {norm("Pantalone Blu"): "g2"}, None)
     assert ab["Abbinamenti (guardaroba)"]["relation"][0]["id"] == "g2" and "Boh" in ab["Abbinamenti (link prodotti)"]["rich_text"][0]["text"]["content"]
+    # nomi file del guardaroba (con estensione) agganciano il titolo Notion senza estensione
+    est = proprieta_capo(dict(r["voti"][0], abbina_a=["TutaAmetista.jpeg"], simile_a="MantellaZafferano.JPG"), {},
+                         {norm("Tuta Ametista"): "g3", norm("Mantella Zafferano"): "g4"}, None)
+    assert est["Abbinamenti (guardaroba)"]["relation"][0]["id"] == "g3", "abbina_a con estensione"
+    assert est["Capo simile in guardaroba"]["relation"][0]["id"] == "g4", "simile_a con estensione"
 
     # simulazione completa con rete finta
     class Finta:
