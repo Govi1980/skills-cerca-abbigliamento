@@ -11,7 +11,7 @@ Legge una scheda al secondo. Al primo 403/429 o controllo anti-robot si ferma: n
 import argparse, contextlib, io, json, os, re, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import NATURALI, NON_NAT, T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, senza_w, categoria_da, con_categoria
+from doppelganger import NATURALI, NON_NAT, T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, parti_taglia, senza_w, categoria_da, con_categoria
 
 BASE = "https://www.vinted.it"
 BUONE_CONDIZIONI = ("Nuovo con cartellino", "Nuovo senza cartellino", "Ottime")
@@ -101,7 +101,7 @@ def cerca(a):
             if stato not in BUONE_CONDIZIONI:
                 sc["altro"] += 1; continue
             richieste = lista_taglie(a.taglia)
-            if a.taglia and not set(richieste) & set(re.split(r"[\s/]+", senza_w(taglia, richieste).upper())):
+            if a.taglia and not set(richieste) & parti_taglia(senza_w(taglia, richieste)):
                 sc["taglia"] += 1; continue
             if prezzo > a.budget:
                 sc["budget"] += 1; continue

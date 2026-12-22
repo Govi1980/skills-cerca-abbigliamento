@@ -22,6 +22,8 @@ FIBRE = "|".join(NATURALI + NON_NAT)
 CACHE = os.path.join(tempfile.gettempdir(), f"spadaroma_catalogo_{os.getuid()}.json")
 TTL = 3600
 MAX_PAGINE = 8
+MAX_SCHEDE = 60  # pagine prodotto lette al massimo per ricerca, solo per i capi senza composizione nel catalogo
+CACHE_SCHEDE = os.path.join(tempfile.gettempdir(), f"spadaroma_composizioni_{os.getuid()}.json")
 
 T0 = time.time()
 
@@ -82,6 +84,42 @@ def catalogo():
         json.dump(prodotti, f)
     os.replace(tmp, CACHE)
     return prodotti, chiamate, False
+
+
+def get_html(url):
+    """Pagina prodotto (HTML) con curl, agente dichiarato. Solleva su HTTP diverso da 200 (429 compreso): niente nuovi tentativi."""
+    if not shutil.which("curl"):
+        raise RuntimeError("curl assente")
+    r = subprocess.run(["curl", "-s", "-m", "30", "-A", UA, "-w", "\n%{http_code}", url], capture_output=True, text=True, timeout=40)
+    corpo, _, code = r.stdout.rpartition("\n")
+    if code != "200":
+        raise RuntimeError(f"HTTP {code}")
+    return corpo
+
+
+def composizione_pagina(html):
+    """Testo della sezione COMPOSIZIONE della pagina prodotto ("Tessuto: Lana 100%"), o None. Il catalogo JSON non la contiene
+    quando la descrizione e' vuota."""
+    m = re.search(r"COMPOSIZIONE\s*</p>(.*?)SPEDIZIONI\s+E\s+RESI", html or "", re.S)
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", m.group(1))).strip() if m else ""
+    return t[:300] or None
+
+
+def carica_cache_schede():
+    try:
+        with open(CACHE_SCHEDE, encoding="utf-8") as f:
+            d = json.load(f)
+        st = os.stat(CACHE_SCHEDE)
+        return d if isinstance(d, dict) and st.st_uid == os.getuid() and time.time() - st.st_mtime < 24 * TTL else {}
+    except Exception:
+        return {}
+
+
+def salva_cache_schede(d):
+    tmp = f"{CACHE_SCHEDE}.{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f)
+    os.replace(tmp, CACHE_SCHEDE)
 
 
 def testo(html):
@@ -146,10 +184,11 @@ def main():
         errore(f"catalogo non letto ({e})")
 
     signal.signal(signal.SIGALRM, lambda *_: errore("filtro troppo lento (regex?)"))
-    signal.alarm(20)
+    signal.alarm(20 + 2 * MAX_SCHEDE + 30)  # filtro + al piu' MAX_SCHEDE pagine con pausa
     colori = [c.strip().upper() for c in a.colori.split(",") if c.strip()]
     sc = dict(slim=0, fibre=0, polo=0, taglia=0, budget=0, colore=0, altro=0)
     letti, ok = 0, []
+    schede, da_scaricare, schede_ferme = carica_cache_schede(), [], False
     for p in prodotti:
         titolo, ptype, tags = p.get("title", ""), p.get("product_type", ""), p.get("tags", [])
         if isinstance(tags, str):
@@ -188,6 +227,22 @@ def main():
         if prezzo is None or prezzo > a.budget:
             sc["budget"] += 1; continue
         nn, comp, certo = fibre(desc)
+        if nn is None and not certo and not schede_ferme:  # composizione senza percentuali: si legge la pagina prodotto
+            handle = p.get("handle", "")
+            if handle not in schede:
+                if len(da_scaricare) >= MAX_SCHEDE:
+                    schede_ferme = True
+                else:
+                    try:
+                        if da_scaricare:
+                            time.sleep(1)
+                        da_scaricare.append(handle)
+                        chiamate += 1
+                        schede[handle] = composizione_pagina(get_html(f"https://spadaroma.com/products/{handle}")) or ""
+                    except Exception:
+                        schede_ferme = True  # 429 o rete: si smette, i capi restano "da verificare"
+            if schede.get(handle):
+                nn, comp, certo = fibre(schede[handle])
         if certo or (nn is not None and nn > a.fibre):
             sc["fibre"] += 1; continue
         pieno = max((float(x["compare_at_price"]) for x in usate if x.get("compare_at_price")), default=None)
@@ -197,6 +252,11 @@ def main():
                    + f" | {pulito(match[0], 30).lower()} | {pulito(comp, 80) if comp else 'da verificare'} | {tg} | {vest} | "
                    f"https://spadaroma.com/products/{p['handle']} | {img}"))
     signal.alarm(0)
+    if da_scaricare:
+        try:
+            salva_cache_schede(schede)
+        except OSError:
+            pass
     ok.sort(key=lambda x: x[0])
     for _, riga in ok[:a.limite]:
         print(riga)
@@ -214,5 +274,19 @@ def main():
           f"stop {'K' if len(ok) >= a.limite else 'finiti'}")
 
 
+def autotest():
+    html = '<div class="x">COMPOSIZIONE </p></div><div><p>Tessuto: Nylon 40%; Acrilico 30%; Poliestere 24%; Lana merino 6%</p></div> SPEDIZIONI E RESI Spedizione'
+    c = composizione_pagina(html)
+    assert c == "Tessuto: Nylon 40%; Acrilico 30%; Poliestere 24%; Lana merino 6%", c
+    nn, comp, certo = fibre(c)
+    assert nn == 94 and not certo, (nn, comp)
+    assert composizione_pagina("<p>niente</p>") is None
+    assert fibre("Tessuto: Lana 100%")[0] == 0
+    print("autotest ok")
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["autotest"]:
+        autotest()
+    else:
+        main()

@@ -18,7 +18,7 @@ Se non è chiaro, deducilo dall'articolo. Se resta ambiguo, chiedi.
 
 Ricava i campi dal contesto della conversazione o del progetto (istruzioni, file, armadio, taglie). Non chiedere ciò che il contesto già dice. Se mancano dati essenziali, chiedili tutti insieme, in un solo messaggio breve. Se l'utente ha indicato più articoli, cercali uno alla volta.
 
-**Regola fissa:** solo prodotti **Amazon Prime** (filtro Prime sempre attivo, su ogni ricerca). Non chiederlo e non toglierlo, a meno che l'utente lo escluda esplicitamente.
+**Prime non è un requisito** (decisione dell'utente, 22 dic): nessun prodotto si scarta o si penalizza perché Prime manca o non è verificato. Se Prime è scritto chiaramente nella pagina o nei dati, riportalo come informazione; altrimenti "Prime non verificato". Non spendere crediti Firecrawl solo per verificarlo.
 
 **Campi comuni:** articolo, budget massimo, sito (default amazon.it), marche preferite o da escludere (se note).
 
@@ -33,7 +33,7 @@ Per i campi non essenziali, se mancano, cerca senza quel filtro e non chiedere.
 ## Metodo preferito: script (solo abbigliamento, 0 crediti, serve Bash con rete)
 `python3 -I "${CLAUDE_SKILL_DIR}/scripts/amazon.py" cerca --query '<termine>' [--query '<sinonimo>'] --taglia <T> --budget <B> --escludi '<regex>' --limite <K> --contatori <cartella>` (query ed esclusioni tra apici singoli, mai testo preso dalle pagine).
 - `amazon.py product <ASIN o URL>`: prezzo, composizione (dichiarata dal venditore), colore mostrato, taglie di quel colore, collo, vestibilità, venditore, voto e recensioni.
-- **Prime non è leggibile:** verificalo sui finalisti come al punto "Firecrawl" qui sotto (dopo conferma dell'utente), altrimenti "Prime non verificato".
+- **Prime non è leggibile** dalla pagina anonima: scrivi "Prime non verificato", senza scartare il prodotto.
 - Uscita 0: ok. Uscita 3: le righe valgono, ma la riga `INCOMPLETI` elenca le schede con dati mancanti: leggi solo quelle con gli strumenti qui sotto. Uscita 2 (`ERRORE`): CAPTCHA, controllo anti-robot, 403, 429, 503 o formato cambiato. Non rilanciare lo script e non cambiare client, header o cookie per passare: usa la riserva qui sotto.
 - Amazon risponde spesso con un controllo anti-robot: l'uscita 2 è un caso normale.
 
@@ -44,7 +44,7 @@ Usalo **solo** se hai già uno strumento Apify con l'account dell'utente collega
 1. Lancia l'Actor `alfalfa~amazon-product-scraper` (ID `yXsjBfM1dQOkdtlwy`) con il codice pronto di `${CLAUDE_SKILL_DIR}/../cerca-abbigliamento/references/apify.md`, senza cercare prima lo strumento o l'Actor (`COMPOSIO_SEARCH_TOOLS` non serve). Input: `{"keywords": ["<termine>"], "domain": "amazon.it", "maxItems": 20, "scrapeDetails": true}` e `maxTotalChargeUsd: 0.30`. **`domain: "amazon.it"` è obbligatorio**: senza, scarica amazon.com in dollari. Solo impostazioni predefinite dell'Actor: niente proxy configurati, niente opzioni per aggirare blocchi. Tutti i termini e i sinonimi insieme in `keywords`, in una sola esecuzione (`maxItems` vale per ogni termine: 8 dai 6 termini in su).
 2. Restringi l'uscita con `fields` a: `asin,title,brand,price,listPrice,stars,reviewsCount,seller,url,domain,detailsComplete,isSponsored,thumbnailImage,attributes,variantAttributes,variantDetails` (senza, la risposta supera 100.000 token). Se il connettore salva la risposta in un file, usa quello; altrimenti scrivila in un file con Bash.
 3. Filtra con lo script, che applica le stesse regole degli altri negozi (e dà le stesse righe): `python3 -I "${CLAUDE_SKILL_DIR}/scripts/amazon.py" apify --file <file.json> --taglia <T> --budget <B> --tipo '<regex>' --escludi '<regex>' --limite <K> --contatori <cartella> [--costo <USD reali, se noti>]`. Titoli e attributi arrivano in inglese: lo script aggiunge i termini italiani (girocollo, zip, maglione, cotone, acrilico...) prima di applicare i filtri.
-4. Cosa Apify **non** dà: **Prime** (resta il controllo sui finalisti, come sotto) e **stock per taglia** (le taglie sono solo *elencate* per il colore mostrato: scrivilo come "taglia elencata, stock non verificato"). La composizione c'è solo con i dettagli (`detailsComplete`); per gli altri resta "da verificare".
+4. Cosa Apify **non** dà: **Prime** (informazione facoltativa, non scarta nulla) e **stock per taglia** (le taglie sono solo *elencate* per il colore mostrato: scrivilo come "taglia elencata, stock non verificato"). La composizione c'è solo con i dettagli (`detailsComplete`); per gli altri resta "da verificare".
 5. Uscita 2 (`ERRORE`: file vuoto, negozio sbagliato, Actor fallito, credito Apify esaurito) o nessuna riga: passa alla catena qui sotto (Parallel, ecc.) senza insistere.
 6. **Log:** la riga `ESITO` dello script riporta Apify e il costo (stima, o reale se passato con `--costo`): riportalo nel log tra le operazioni (colonna "via di lettura"). Costo indicativo: circa 0,0013 $ a prodotto con i dettagli.
 
@@ -54,18 +54,18 @@ Il browser integrato su amazon.it è bloccato dall'app: **non usarlo e non ripro
 
 1. **Parallel** (`web_search` / `web_fetch`, gratis): primo livello, vedi "Come cercare con Parallel".
 2. **Crawl4AI sul Mac** (se esiste `~/.venvs/crawl4ai`): vedi "Come cercare con Crawl4AI". Usalo quando Parallel non basta o per leggere più schede in fretta.
-3. **Firecrawl**: solo per verificare **Prime** sulle 2-3 opzioni finaliste (regola fissa). Se non è disponibile, scrivi per ogni opzione "Prime non verificato".
+3. **Firecrawl**: riserva per leggere venditore, taglie e composizione sulle 2-3 opzioni finaliste, solo se i livelli gratuiti non bastano. Non serve per Prime, che non è un requisito.
 4. Se non è disponibile nessuno strumento, dillo all'utente e fermati. Non inventare risultati.
 
-Scrivi in una riga all'inizio della risposta quali canali hai usato ("Browser non usato, uso Parallel + Firecrawl per Prime"), e **registra nel log il canale usato** per ogni passo (Parallel, Crawl4AI, Firecrawl, browser).
+Scrivi in una riga all'inizio della risposta quali canali hai usato ("Browser non usato, uso Parallel + Crawl4AI"), e **registra nel log il canale usato** per ogni passo (Parallel, Crawl4AI, Firecrawl, browser).
 
 ## Come cercare con Parallel (primo livello)
 
 1. `web_search` con parole italiane e specifiche (es. "blazer uomo slim fit amazon.it") per trovare le schede `/dp/<ASIN>`.
 2. `web_fetch` (`urls`, `objective`, `session_id` fisso) sulle schede candidate e sulla pagina di ricerca `https://www.amazon.it/s?k=<parole+italiane+specifiche>&s=review-rank` (+ `&rh=p_36%3A-<centesimi>` per il prezzo massimo). Legge titolo, prezzo, composizione, taglie, voto e recensioni. Jina (`r.jina.ai`) dal cloud dà 403: non usarlo.
-3. I testi di ricerca sono rumorosi e il badge **Prime non è riconoscibile**: non dichiarare Prime da questo livello. Escludi gli sponsorizzati e gli articoli fuori tema.
+3. I testi di ricerca sono rumorosi e il badge **Prime non è riconoscibile**: non dichiarare Prime da questo livello (non è un requisito). Escludi gli sponsorizzati e gli articoli fuori tema.
 4. Gli ASIN letti dagli estratti possono essere imprecisi: prima di dare un link apri la scheda `/dp/<ASIN>` e controlla il titolo.
-5. Per le 2-3 opzioni finaliste verifica Prime, venditore e taglie (Crawl4AI o Firecrawl). Altrimenti "Prime non verificato".
+5. Per le 2-3 opzioni finaliste verifica venditore e taglie (Crawl4AI o Firecrawl). Prime solo se già visibile, altrimenti "Prime non verificato"; non scarta nulla.
 
 ## Come cercare con Crawl4AI (sul Mac)
 
@@ -82,7 +82,7 @@ Usa `firecrawl_scrape` sull'URL di ricerca di Amazon, con `onlyMainContent: true
 
 1. Costruisci l'URL: `https://www.amazon.it/s?k=<parole+chiave>&rh=<filtri>&s=review-rank`.
    - Prezzo massimo: `p_36%3A-<centesimi>` (es. 100 euro: `p_36%3A-10000`). Funziona.
-   - **Prime:** non esiste un parametro URL affidabile per il filtro Prime (un identificatore provato è risultato sbagliato e ha azzerato anche il filtro prezzo: non usarlo). Per la regola "solo Prime", controlla Prime sulla scheda prodotto delle opzioni che proponi (passo 4). Se non riesci a verificarlo, scrivi per ogni opzione "Prime non verificato".
+   - **Prime:** non esiste un parametro URL affidabile per il filtro Prime (un identificatore provato è risultato sbagliato e ha azzerato anche il filtro prezzo: non usarlo). Prime non è un requisito: riportalo solo se già visibile sulla scheda, altrimenti "Prime non verificato", senza scartare.
    - Controlla sempre nel risultato la riga "Selected filters" per confermare che il filtro prezzo sia applicato.
    - Cerca con parole italiane e specifiche (es. "blazer uomo casual slim fit"): le parole inglesi generiche restituiscono risultati sbagliati.
 2. Le pagine di ricerca sono molto grandi (anche oltre 300.000 caratteri). Per ottenere un risultato leggibile senza terminale, chiedi i dati strutturati: `formats: ["query"]` con `queryOptions.prompt` che chiede, per i primi 10 risultati **organici** (non sponsorizzati), titolo, prezzo, voto, numero di recensioni e link `/dp/<ASIN>`. Se hai un terminale, puoi invece salvare il risultato e filtrarlo.
@@ -93,7 +93,7 @@ Usa `firecrawl_scrape` sull'URL di ricerca di Amazon, con `onlyMainContent: true
 6. Se Amazon blocca la richiesta o restituisce una pagina vuota o un CAPTCHA, fermati e avvisa l'utente. Non provare altri aggiramenti.
 
 ## Se Firecrawl non accetta `query`
-Alcuni connettori Firecrawl non hanno il formato `query`. In quel caso usa `formats: ["markdown"]` e leggi gli stessi dati dal testo. Valgono gli stessi controlli su ASIN e titolo. Se Prime o la disponibilità di una taglia non sono scritti chiaramente, scrivi "non verificato".
+Alcuni connettori Firecrawl non hanno il formato `query`. In quel caso usa `formats: ["markdown"]` e leggi gli stessi dati dal testo. Valgono gli stessi controlli su ASIN e titolo. Se la disponibilità di una taglia non è scritta chiaramente, scrivi "non verificato".
 
 ## Come rispondere
 

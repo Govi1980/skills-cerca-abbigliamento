@@ -37,7 +37,7 @@ QUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, QUI)
 sys.path.insert(1, os.path.join(QUI, "..", "..", "doppelganger", "scripts"))
 import contatori
-from doppelganger import decide_it, senza_w, stoffa_esterna, tipo_ok
+from doppelganger import decide_it, equivalenti_it_w, senza_w, stoffa_esterna, tipo_ok
 
 NON_NAT = re.compile(r"poliest|polyest|acril|acryl|poliammid|poliamid|polyamid|nylon|nailon|elast|spandex|lycra|viscos|"
                      r"rayon|modal|lyocell|tencel|acetat|poliuretan|polyuret|polipropilen|polyprop|pvc|similpelle|ecopelle", re.I)
@@ -140,6 +140,7 @@ def stato_taglie(campo, T):
     if not c.strip() or c.strip() == "-":
         return out
     token = {x.upper() for x in re.findall(r"[a-z0-9]+", c)}
+    token |= equivalenti_it_w(token, c)  # 32W / 32L vale per chi cerca 46 (e viceversa)
     if decide_it(c, T) and not token & set(T):  # annuncio in un'altra taglia italiana
         return {t: "non disponibile" for t in T}
     stock = re.search(r"in stock:?\s*([^)]*)", c)
@@ -505,6 +506,11 @@ def autotest():
     assert stato_taglie("IT 50 / W40", R)["50"] == "disponibile"
     assert stato_taglie("M / IT 42 / EU 38", R)["M"] == "disponibile"
     assert stato_taglie("IT 44 / W34", ["W34", "M"])["W34"] == "disponibile"  # nessuna taglia italiana chiesta: vale il W
+    # conversione IT <-> W (IT 46 = W32): "32W / 32L" soddisfa chi cerca 46, e "46" chi cerca 32W
+    assert stato_taglie("32W / 32L", ["46"]) == {"46": "disponibile"}
+    assert stato_taglie("W32 L32", ["46", "48"]) == {"46": "disponibile", "48": "non verificata"}
+    assert stato_taglie("46", ["32W"]) == {"32W": "disponibile"}
+    assert stato_taglie("30W / 32L", ["46"]) == {"46": "non verificata"}
 
     class O:  # opzioni di prova: profilo maglione, palette beige/verde, budget 100, taglie L e XL
         pass

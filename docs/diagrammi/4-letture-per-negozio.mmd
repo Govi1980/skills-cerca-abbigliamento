@@ -6,7 +6,7 @@ flowchart LR
     O1["OVS<br/>sub-agente solo come ripiego"] --> O2["1. Jina con offset<br/>pagine lunghe"] --> O3["2. Parallel"] --> O4["3. Firecrawl<br/>taglie non verificate"]
     D1["DECATHLON"] --> D2["1. Jina"] --> D3["2. Parallel"] --> D4["3. Firecrawl<br/>mai per il solo stock"]
     DJ["DAN JOHN<br/>sub-agente solo come ripiego"] --> DJ1["Firecrawl<br/>location IT<br/>anti-robot = errore, stop"]
-    AM["AMAZON<br/>solo Prime<br/>sub-agente per riserva e prodotti generici"] --> AM1["Browser non usato<br/>bloccato dall'app"] --> AM2["1. Parallel"] --> AM3["2. Crawl4AI sul Mac<br/>se esiste ~/.venvs/crawl4ai"] --> AM4["3. Firecrawl<br/>solo verifica Prime<br/>su 2-3 finalisti"]
+    AM["AMAZON<br/>Prime non richiesto<br/>sub-agente per riserva e prodotti generici"] --> AM1["Browser non usato<br/>bloccato dall'app"] --> AM2["1. Parallel"] --> AM3["2. Crawl4AI sul Mac<br/>se esiste ~/.venvs/crawl4ai"] --> AM4["3. Firecrawl<br/>solo verifica Prime<br/>su 2-3 finalisti"]
     VI["VINTED<br/>solo Nuovo con cartellino,<br/>Nuovo senza cartellino, Ottimo"] --> VI1["Ripiego 1. Browser<br/>se collegato"] --> VI2["Ripiego 2. WebFetch, Jina, Parallel<br/>catalogo letto una volta<br/>annunci aperti solo per i migliori N"]
   end
   subgraph SC["Script Python, 0 crediti, lanciati dal principale"]
