@@ -97,7 +97,7 @@ def dati(d):
     ultima = re.search(r"[a-zà-ù]+(?:\s+(?:chiar|scur|medi|melange)\w*)?\W*$", nudo, re.I)  # tag assente o al maschile ("Nero" per "nera")
     img = d.get("featured_image") or ""
     listino = d.get("compare_at_price") or 0
-    return {"nome": titolo, "colore": max(colori, key=len).lower() if colori else (ultima.group(0).lower().strip() if ultima else ""),
+    return {"categoria": d.get("type") or "", "nome": titolo, "colore": max(colori, key=len).lower() if colori else (ultima.group(0).lower().strip() if ultima else ""),
             "prezzo": d["price"] / 100 if d.get("price") else None,
             "listino": f"{listino / 100:.2f}".replace(".", ",") + " €" if listino > (d.get("price") or 0) else "",
             "taglie": taglie, "composizione": comp if "%" in comp else "", "vestibilita": vest.group(1).capitalize() if vest else "",
@@ -111,6 +111,7 @@ def leggi_scheda(handle, conta):
         conta[0] += 1
         s = scheda(get(f"{BASE}/products/{handle}.js", "text"))
         if s:
+            s["link"] = f"{BASE}/products/{handle}"
             return s
 
 
@@ -279,6 +280,7 @@ def autotest():
     assert mancanti(dict(s, composizione=""), "") == ["composizione"]
     assert bloccata("Warning: Target URL returned error 429: Too Many Requests") and bloccata("Verifying your connection...")
     assert not bloccata(pagina)
+    assert scheda(js.replace('"id":1,', '"id":1,"type":"Pantaloni",'))["categoria"] == "Pantaloni"
     print("autotest ok")
 
 

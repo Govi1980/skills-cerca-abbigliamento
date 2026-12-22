@@ -18,6 +18,12 @@ from zalando import chiudi, mancanti, motivo_scarto, riga
 DISPONIBILI = ("in_stock", "low_on_stock")
 
 
+# "family" dell'Actor e' un codice spagnolo (PANTALON, ...): si aggiunge il nome italiano per --tipo
+ES_IT = {"PANTALON": "pantaloni", "BERMUDA": "bermuda", "CAMISA": "camicia", "CAMISETA": "t-shirt", "SUDADERA": "felpa",
+         "ABRIGO": "cappotto", "CAZADORA": "giubbotto", "AMERICANA": "giacca blazer", "PUNTO": "maglieria maglione",
+         "ZAPATO": "scarpe", "GABARDINA": "trench"}
+
+
 def scheda(x):
     desc = x.get("description") or ""
     nome = x.get("name") or ""
@@ -27,7 +33,8 @@ def scheda(x):
     vest = re.search(r"\b(slim|regular|relaxed|oversize|straight|boxy|skinny)\s+fit\b", testo, re.I)
     collo = re.search(r"\bcollo\s+(?:rotondo|alto|mezzo alto|a V|con zip|con chiusura[^.,]*|[a-zà-ù]+)|\bscollo\s+[a-zà-ù ]{1,12}", desc + " " + nome, re.I)
     pr, prev = x.get("price"), x.get("previousPrice")
-    return {"nome": nome, "nome_filtri": testo, "prezzo": float(pr) if pr is not None else None,
+    fam = str(x.get("family") or "")
+    return {"nome": nome, "categoria": " ".join(filter(None, [fam, ES_IT.get(fam.upper())])), "link": x.get("url") or "", "nome_filtri": testo, "prezzo": float(pr) if pr is not None else None,
             "listino": f"{float(prev):.2f}".replace(".", ",") + " €" if prev else "", "composizione": comp,
             "collo": collo.group(0).strip() if collo else "", "vestibilita": vest.group(0) if vest else "", "chiusura": "",
             "taglie": taglie, "colore": x.get("colorName") or "", "venditore": "Zara", "voto": "", "recensioni": "",
@@ -102,6 +109,9 @@ def autotest():
     s4 = scheda({**x, "compositionText": "ESTERNO: 100% lana", "name": "MAGLIONE", "description": "Maglione regular fit. Collo rotondo."})
     assert motivo_scarto(s4["nome_filtri"], s4, "", 20, 100, "M") == "taglia"
     assert motivo_scarto(s4["nome_filtri"], s4, "", 20, 100, "S") is None
+    z = scheda({**x, "name": "Z1975 DENIM", "description": "", "family": "PANTALON", "subfamily": "B.PANTALON"})
+    assert "pantaloni" in z["categoria"] and motivo_scarto(z["nome_filtri"], z, "", 100, 100, "", r"\bpantaloni\b") is None
+    assert riga(z, "u", "").startswith("Z1975 DENIM [cat: ")
     print("autotest ok")
 
 

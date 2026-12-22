@@ -11,13 +11,14 @@ Uso:
   filtra.py autotest
 
 Input: <cartella>/<negozio>.jsonl (una riga JSON per candidato: negozio, titolo, prezzo, colore, composizione, taglia,
-vestibilita, link, stato, immagine, misure) e, se presenti, <cartella>/<negozio>.txt (contatori di contatori.py).
+vestibilita, link, stato, immagine, misure, categoria) e, se presenti, <cartella>/<negozio>.txt (contatori di contatori.py).
 Un negozio che ha girato ma non ha candidati scrive comunque un .jsonl vuoto (o i contatori): file assente = FALLITO.
 
 Controlli, in questo ordine (il primo che scatta e' il motivo dello scarto):
-  tipo (regex sul titolo), esclusioni fisse del profilo + --escludi (su titolo, vestibilita, misure), budget, slim,
+  tipo (regex sul titolo, sulle parole del link o sulla categoria del negozio), esclusioni fisse del profilo + --escludi (su titolo, vestibilita, misure, ultima voce della categoria), budget, slim,
   polo in maglia, fibre non naturali oltre la soglia (acrilico/acrilica compresi), palette dei colori,
-  taglia (scarto solo se TUTTE le taglie richieste sono verificate non disponibili), stato Vinted.
+  taglia (scarto solo se TUTTE le taglie richieste sono verificate non disponibili; se l'annuncio dichiara la taglia
+  italiana e si cercano taglie numeriche, decide quella e non il numero W), stato Vinted.
 Composizione: `verificata` (percentuali che sommano 95-105), `nominale` (solo nomi di fibre, niente percentuali),
 `non_verificata` (assente, "da verificare", illeggibile). Solo `verificata` con 0% puo' risultare "senza fibre
 sintetiche"; negli altri casi il capo resta e va riletto se arriva tra i finalisti (campo `rileggere`).
@@ -26,7 +27,8 @@ Fibre non naturali nominate senza percentuali (es. "Lana, Acrilico"): `sintetico
 `verifica`: calcola i voti e li riscrive in voti.jsonl (base = qualita + abb + comp + dop; totale = base + bonus, senza tetto; comp e dop
 vengono da simile_a e presente), poi elenca gli idonei di candidati.json senza una riga in voti.jsonl (ogni idoneo deve finire con un
 voto o con uno scarto motivato): uscita 1 se ce n'e' qualcuno, cosi' nessun idoneo sparisce. Segnala anche (GUARDAROBA, uscita 1)
-righe senza qualita, abbina_a senza abb e viceversa, doppioni esclusi, esclusi "sotto soglia" con voto base da 7 in su.
+righe senza qualita, abbina_a senza abb e viceversa, doppioni esclusi come tali o con base almeno 7 (un doppione sotto soglia si
+esclude), esclusi "sotto soglia" con voto base da 7 in su.
 Uscita: 0 ok. Stampa i sopravvissuti, gli scarti per negozio (stesse chiavi di contatori.py) e una riga ESITO per negozio:
 ok | nessun risultato | PARZIALE | FALLITO | SALTATO."""
 import argparse, glob, json, os, re, sys, unicodedata
@@ -35,11 +37,12 @@ QUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, QUI)
 sys.path.insert(1, os.path.join(QUI, "..", "..", "doppelganger", "scripts"))
 import contatori
-from doppelganger import stoffa_esterna
+from doppelganger import decide_it, senza_w, stoffa_esterna, tipo_ok
 
 NON_NAT = re.compile(r"poliest|polyest|acril|acryl|poliammid|poliamid|polyamid|nylon|nailon|elast|spandex|lycra|viscos|"
                      r"rayon|modal|lyocell|tencel|acetat|poliuretan|polyuret|polipropilen|polyprop|pvc|similpelle|ecopelle", re.I)
 SCARTI = ("slim", "fibre", "polo", "taglia", "budget", "colore", "altro")
+CAT = re.compile(r"\s*\[cat: ([^\]]*)\]")  # categoria messa dagli script in coda al titolo
 PREFIX = {"doppelganger": "DP", "spadaroma": "SP", "ovs": "OV", "zara": "ZA", "zalando": "ZL", "vinted": "VI",
           "decathlon": "DE", "amazon": "AM", "danjohn": "DJ"}
 VINTED_OK = ("nuovo con cartellino", "nuovo senza cartellino", "ottimo")
@@ -132,15 +135,17 @@ def marrone_generico(col, palette):
 # ---------------------------------------------------------------- taglie
 def stato_taglie(campo, T):
     """{taglia richiesta: disponibile | non disponibile | non verificata}."""
-    c = norm(campo)
+    c = norm(senza_w(str(campo or ""), T))
     out = {t: "non verificata" for t in T}
     if not c.strip() or c.strip() == "-":
         return out
+    token = {x.upper() for x in re.findall(r"[a-z0-9]+", c)}
+    if decide_it(c, T) and not token & set(T):  # annuncio in un'altra taglia italiana
+        return {t: "non disponibile" for t in T}
     stock = re.search(r"in stock:?\s*([^)]*)", c)
     insto = {x.strip().upper() for x in re.split(r"[,;/ ]+", stock.group(1)) if x.strip()} if stock else None
     esplicite = {m.group(1).upper(): m.group(2) for m in
                  re.finditer(r"\b(xxs|xs|s|m|l|xl|xxl|3xl|4xl|\d{2,3})\s+(non disponibile|non verificata|disponibile|esaurit[ao])", c)}
-    token = {x.upper() for x in re.findall(r"[a-z0-9]+", c)}
     for t in T:
         if t in esplicite:
             e = esplicite[t]
@@ -158,25 +163,26 @@ def valuta(r, o):
     titolo, vest = str(r.get("titolo", "")), str(r.get("vestibilita", ""))
     extra = " ".join(str(r.get(k, "")) for k in ("misure", "note", "descrizione"))
     testo = " ".join([titolo, vest, extra])
+    foglia = str(r.get("categoria", "")).split(">")[-1]  # solo l'ultima voce: "Maglieria e felpe" non e' una felpa
     scarti, dv = [], []
 
     def scarta(chiave, testo_):
         scarti.append((chiave, testo_))
 
-    if o.tipo and not re.search(o.tipo, titolo, re.I):
+    if o.tipo and not tipo_ok(o.tipo, titolo, r.get("link", ""), r.get("categoria", "")):
         scarta("altro", "tipo di capo diverso")
     elif o.fisse and re.search(o.fisse, norm(titolo + " " + vest + " " + extra), re.I):
         m = re.search(o.fisse, norm(titolo + " " + vest + " " + extra), re.I)
         scarta("altro", f"esclusione fissa ({m.group(0)})")
-    elif o.escludi and re.search(o.escludi, norm(testo), re.I):
-        m = re.search(o.escludi, norm(testo), re.I)
+    elif o.escludi and re.search(o.escludi, norm(testo + " " + foglia), re.I):
+        m = re.search(o.escludi, norm(testo + " " + foglia), re.I)
         scarta("altro", f"esclusione ({m.group(0)})")
     p = num(r.get("prezzo"))
     if p is None:
         dv.append("prezzo")
     elif p > o.budget and not scarti:
         scarta("budget", "oltre il budget")
-    if not scarti and re.search(r"\bslim\b", norm(titolo + " " + vest)):
+    if not scarti and re.search(r"\bslim\b", norm(titolo + " " + vest + " " + foglia)):
         scarta("slim", "slim fit")
     if not scarti and re.search(r"\bpolo\b", norm(titolo)) and re.search(KNIT, norm(testo + " " + str(r.get("composizione", ""))), re.I) \
             and not re.search(r"pique", norm(testo)):
@@ -253,7 +259,8 @@ def esito_negozio(nome, righe, cont, scartati, idonei):
 
 
 def esegui(o):
-    files = sorted(glob.glob(os.path.join(o.cartella, "*.jsonl")))
+    # voti.jsonl (e la copia <log>_voti.jsonl) sta nella stessa cartella ma non e' un negozio
+    files = sorted(f for f in glob.glob(os.path.join(o.cartella, "*.jsonl")) if not f.endswith("voti.jsonl"))
     cont, _ = contatori.leggi(o.cartella) if os.path.isdir(o.cartella) else ({}, [])
     negozi, cand, avvisi = {}, {}, []
     for f in files:
@@ -286,6 +293,10 @@ def esegui(o):
         idonei = 0
         for i, r in enumerate(righe or [], 1):
             r = {k: v for k, v in r.items() if v not in (None, "")}
+            m = CAT.search(str(r.get("titolo", "")))
+            if m:  # serve solo a --tipo: fuori dal titolo per gli altri controlli, il log e Notion
+                r["titolo"] = CAT.sub("", str(r["titolo"]))
+                r.setdefault("categoria", m.group(1))
             v = valuta(r, o)
             cid = f"{pre}{i:02d}"
             r.update(id=cid, scarti=[t for _, t in v["scarti"]], da_verificare=v["da_verificare"], flag_colore=v["flag_colore"],
@@ -449,7 +460,11 @@ def incoerenze_guardaroba(righe):
         if r.get("simile_a") and not doppione and comp >= 0:
             out.append(f"{rid} simile_a compilato ({r['simile_a']}) senza comp (complementarieta' nel voto base)")
         mot = norm(r.get("motivo_esclusione") or "")
-        if r.get("esito") == "escluso" and (doppione or re.search(r"doppion|gia presente|gia posseduto|gia in guardaroba|gia nel guardaroba", mot)):
+        # sotto 7 per soglia lo scarto e' regolare anche per un doppione
+        base = _num(r.get("base"))
+        per_doppione = re.search(r"doppion|gia['’]? (presente|posseduto|in guardaroba|nel guardaroba)", mot) \
+            and not (base < 7 and re.search(r"sotto (la )?(soglia|7)", mot))
+        if r.get("esito") == "escluso" and (per_doppione or (doppione and base >= 7)):
             out.append(f"{rid} escluso per doppione: il doppione resta in gara con -1 nel voto base")
         if r.get("abbina_a") and abb <= 0:
             out.append(f"{rid} abbina_a compilato senza abb (abbinamento nel voto base)")
@@ -481,6 +496,13 @@ def autotest():
     assert stato_taglie("XL disponibile", ["L"]) == {"L": "non verificata"}
     assert stato_taglie("L non verificata", ["L"]) == {"L": "non verificata"}
     assert stato_taglie("L non disponibile", ["L"]) == {"L": "non disponibile"}
+    # la taglia italiana dell'annuncio prevale sul numero W
+    R = ["50", "52", "W34", "M"]
+    for campo in ("IT 44 / W34", "IT 44 / W34 disponibile", "IT 44 disponibile"):
+        assert set(stato_taglie(campo, R).values()) == {"non disponibile"}, campo
+    assert stato_taglie("IT 50 / W40", R)["50"] == "disponibile"
+    assert stato_taglie("M / IT 42 / EU 38", R)["M"] == "disponibile"
+    assert stato_taglie("IT 44 / W34", ["W34", "M"])["W34"] == "disponibile"  # nessuna taglia italiana chiesta: vale il W
 
     class O:  # opzioni di prova: profilo maglione, palette beige/verde, budget 100, taglie L e XL
         pass
@@ -539,6 +561,11 @@ def autotest():
     assert rie["vinted"]["idonei"] == 1 and rie["ovs"]["esito"] == "nessun risultato (file vuoto)"
     assert rie["danjohn"]["esito"].startswith("nessun risultato (letti 9") and rie["amazon"]["esito"].startswith("FALLITO")
     assert cand["VI01"]["sintetico"] == "presente, quota ignota"
+    # secondo giro dopo i voti: voti.jsonl (e la copia <log>_voti.jsonl) non sono negozi
+    for nome in ("voti.jsonl", "20261222_1200_maglione_voti.jsonl"):
+        open(os.path.join(d, nome), "w").write(json.dumps(dict(id="VI01", negozio="Vinted", titolo="Maglione uomo")) + "\n")
+    c_bis, rie_bis, _ = esegui(o2)
+    assert set(rie_bis) == set(rie) and len(c_bis) == len(cand), "righe dei voti contate come candidati"
     # verifica: ogni idoneo deve avere un esito, Vinted e Doppelganger compresi
     d3 = tempfile.mkdtemp()
     for neg, n in (("Vinted", 3), ("Doppelganger", 2)):
@@ -577,8 +604,30 @@ def autotest():
     assert len(incoerenze_guardaroba([dict(id="H", base=8, esito="mostrato")])) == 1
     assert len(incoerenze_guardaroba([dict(id="I", qualita=7, base=7, abb=0, esito="escluso", motivo_esclusione="sotto soglia 7")])) == 1
     assert len(incoerenze_guardaroba([dict(id="L", abb=0.5)])) == 1
+    # doppione sotto soglia: si scarta per la soglia, come ogni capo
+    assert not incoerenze_guardaroba([dict(id="DS1", qualita=7, base=6, dop=-1, presente=True, esito="escluso", motivo_esclusione="sotto soglia 7 sul voto base: lino estivo")])
+    assert not incoerenze_guardaroba([dict(id="DS2", qualita=7, base="6,5", dop=-1, presente=True, esito="escluso", motivo_esclusione="sotto soglia 7: doppione di Chino beige, -1")])
+    assert len(incoerenze_guardaroba([dict(id="DS3", qualita=8, base=7, dop=-1, presente=True, esito="escluso", motivo_esclusione="colore gia' visto")])) == 1
+    assert len(incoerenze_guardaroba([dict(id="DS4", qualita=7, base=6, dop=-1, presente=True, esito="escluso", motivo_esclusione="Doppione di Chino beige")])) == 1
     open(os.path.join(d3, "voti.jsonl"), "a").write(json.dumps({"id": "VI01", "comp": 0, "simile_a": "Chino"}) + "\n")
     assert verifica([d3]) == 1
+    # --tipo: titolo, parole del link, categoria del negozio (anche come "[cat: ...]" nel titolo)
+    d4 = tempfile.mkdtemp()
+    righe = [dict(titolo="Marca Relaxed Fit", link="https://www.zalando.it/marca-relaxed-fit-pantaloni-beige-xx2-b11.html"),
+             dict(titolo="Marca Modello", link="https://www.amazon.it/dp/B000000001", categoria="Abbigliamento > Pantaloni"),
+             dict(titolo="Marca Modello [cat: Pantaloni > Chino]", link="https://www.amazon.it/dp/B000000002"),
+             dict(titolo="Marca Modello", link="https://www.amazon.it/dp/B000000003"),
+             dict(titolo="Marca cintura in pelle [cat: Accessori > Cinture]", link="https://www.amazon.it/dp/B000000004")]
+    open(os.path.join(d4, "amazon.jsonl"), "w").write("".join(json.dumps(dict(x, negozio="Amazon", prezzo=50)) + "\n" for x in righe))
+    c4, r4, _ = esegui(opzioni([d4, "--tipo", "pantalon|chino"]))
+    assert [bool(c["scarti"]) for c in c4.values()] == [False, False, False, True, True], [c["scarti"] for c in c4.values()]
+    assert c4["AM03"]["titolo"] == "Marca Modello" and c4["AM03"]["categoria"] == "Pantaloni > Chino"
+    # l'ultima voce della categoria vale anche per --escludi e slim, le voci superiori no
+    o4 = opzioni([d4, "--tipo", "pantalon", "--escludi", "jeans|felpe"])
+    base = dict(titolo="Marca Modello", prezzo=50, link="u")
+    assert valuta(dict(base, categoria="Pantaloni > Jeans"), o4)["scarti"][0][1].startswith("esclusione")
+    assert valuta(dict(base, categoria="Pantaloni > Pantaloni slim"), o4)["scarti"][0][0] == "slim"
+    assert not valuta(dict(base, categoria="Maglieria e felpe > Pantaloni"), o4)["scarti"]
     print("autotest ok")
 
 
