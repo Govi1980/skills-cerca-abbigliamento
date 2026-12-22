@@ -16,7 +16,7 @@ Nome: yyyymmdd_hhmm_nome_ricerca.md (trattini bassi nel nome della ricerca) (ora
 Legge anche, nella cartella contatori (e, se diversa, in --cartella): candidati.json (scritto da filtra.py: scarti con motivo) e voti.jsonl
 (scritto dal principale al passo 5: una riga JSON per capo valutato, vedi references/log.md). Dato assente = "non disponibile".
 Stampa una riga: `LOG: <percorso>` (cartella normale) oppure `LOG ripiego: <percorso> (<motivo>)`,
-oppure `LOG non scritto: <motivo>` (uscita 2). Taglia e budget non compaiono mai (solo "impostato").
+oppure `LOG non scritto: <motivo>` (uscita 2). Il budget non compare mai (solo "impostato"); la taglia sì (solo le taglie cercate).
 """
 import argparse, glob, importlib.util, io, json, os, re, sys
 from contextlib import redirect_stdout
@@ -344,7 +344,10 @@ def principale(a):
     for p in a.param:
         k, _, v = p.partition("=")
         if k in CHIAVI_PARAM:
-            par[k] = "impostata" if k in ("taglia", "budget") and v.lower() not in ("no", "-", "") else ridotto(v, 200) if k not in ("taglia", "budget") else "non impostata"
+            if k == "taglia":  # le taglie cercate si scrivono (serve a verificare i filtri); "si" = valori non indicati
+                par[k] = "non impostata" if v.lower() in ("no", "-", "") else "impostata (valori non indicati)" if v.lower() == "si" else ridotto(v, 80)
+            else:
+                par[k] = "impostata" if k == "budget" and v.lower() not in ("no", "-", "") else ridotto(v, 200) if k != "budget" else "non impostata"
     scelti = [re.sub(r"[^a-z0-9]", "", x.lower()) for x in re.split(r"[,;]", par.get("negozi", "")) if x.strip()]
 
     # --- contatori
@@ -414,6 +417,8 @@ def principale(a):
     for tipo, desc, t in lanciati:
         L.append(f"  - {tipo}: {ridotto(desc, 100)}")
     L += ["", "## Operazioni", tab(["negozio", "via di lettura", "letti", "idonei", "scarti (slim/fibre/polo/taglia/budget/colore/altro)", "pagine", "stop", "chiamate", "tentativi", "crediti Firecrawl (dichiarati / contati)", "costo Apify (USD)", "durata (s)", "errore", "letto (car., stima)", "esito"], ops) if ops else "non disponibile: nessun file contatori", ""]
+    if ops:
+        L += ["- come leggere i conteggi: gli idonei di questa tabella sono quelli che passano i filtri dello script (tipo, slim, fibre, taglia, budget); gli idonei della sezione Filtri sono dopo anche colore e controllo finale, quindi sono meno. Con stop K la lettura si ferma al limite di idonei: i letti sono meno dei prodotti trovati o scaricati, il resto non è stato letto.", ""]
     if tot:
         L += [f"- {tot}", ""]
     if voci:
@@ -583,7 +588,7 @@ def autotest():
     assert tk.costo_usd("claude-sonnet-5-6", {"input_tokens": 1e6, "output_tokens": 1e6, "cache_creation_input_tokens": 2e6, "cache_read_input_tokens": 1e6,
                                               "cache_creation": {"ephemeral_1h_input_tokens": 1e6}}) == 2 + 10 + 2.5 + 4 + .1
     assert tk.costo_usd("claude-haiku-5-5-20260101", {"input_tokens": 100_001}) == 100_001 * .5 / 1e6 and tk.costo_usd("claude-opus-5-7", {}) is None
-    assert "- taglia: impostata" in testo and "- budget: impostata" in testo
+    assert "- taglia: L" in testo and "- budget: impostata" in testo and "come leggere i conteggi" in testo
     assert "--budget <impostato>" in testo and "price_to=<impostato>" in testo and "size=<impostato>" in testo
     assert "| Dan John | presente | 3 | 4 |" in testo and "| Amazon | MANCANTE" in testo
     assert "cerca-negozio" in testo and "claude-haiku-4-5" in testo and "TOTALE" in testo and "429" in testo
