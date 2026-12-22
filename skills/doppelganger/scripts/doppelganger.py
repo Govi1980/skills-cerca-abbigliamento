@@ -10,7 +10,7 @@ piu' una riga ESITO con i contatori (il principale lo lancia senza sub-agente). 
 non filtrati: il confronto con la palette lo fa il chiamante. Con --contatori scrive CARTELLA/doppelganger.txt
 nel formato fisso di cerca-abbigliamento/scripts/contatori.py.
 """
-import argparse, html, json, os, re, sys, time, urllib.parse, urllib.request
+import argparse, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
 T0 = time.time()  # avvio del processo: gli script dei negozi scrivono `durata` (secondi) nei contatori
 
@@ -125,7 +125,7 @@ def product(ref, color_filter=None):
 
 NATURALI = ("cotone", "cotton", "lino", "linen", "canapa", "lana", "wool", "merino", "cashmere", "seta", "silk", "alpaca", "mohair")
 NON_NAT = ("poliestere", "polyester", "acrilico", "acrilica", "acrylic", "poliacrilico", "polyacryl", "poliammide", "poliamide", "nylon", "polyamide", "elastan",
-           "elastane", "lycra", "viscosa", "viscose", "modal", "modale", "lyocell", "tencel", "acetato", "poliuretano")
+           "elastane", "lycra", "viscosa", "viscose", "modal", "modale", "lyocell", "tencel", "acetato", "poliuretano", "ecopelle", "similpelle")
 
 
 def lista_taglie(t):
@@ -159,9 +159,36 @@ def con_categoria(nome, categoria):
     return f"{nome} [cat: {categoria}]" if categoria else nome
 
 
+PARTI = re.compile(r"\b(?P<interna>(?:materiale\s+dell\W?\s*)?(?:fodera|lining|imbottitura|padding|filling|spalmatura|coating|"
+                   r"(?:rivestimento\s+)?interno|composizione\s+intern\w+|altre\s+parti|other\s+parts))\b[^:;.%\d]{0,25}:?"
+                   r"|\b(?:tessuto\s+(?:principale|esterno)|(?:materiale\s+)?esterno|outer(?:\s+shell)?|shell|composizione[^:;.%\d]{0,25}|"
+                   r"materiale|parte\s+\w+|dietro|maniche)\s*:", re.I)
+
+
+def stoffa_esterna(comp):
+    """Testi delle sole parti esterne del capo: via fodera, imbottitura, spalmatura e altre parti, prima o dopo che siano scritte."""
+    comp, parti, inizio, interna = comp or "", [], 0, False
+    for m in [*PARTI.finditer(comp), None]:
+        pezzo = comp[inizio:m.start() if m else len(comp)]
+        if interna:  # la parte interna finisce a ; . o ): quello che segue e' di nuovo esterno solo se ha percentuali
+            pezzo = (re.split(r";|\.(?!\d)|\)", pezzo, maxsplit=1) + [""])[1]
+            pezzo = pezzo if "%" in pezzo else ""
+        if re.search(r"\w", pezzo):
+            parti.append(pezzo)
+        if m:
+            inizio, interna = m.end(), bool(m.group("interna"))
+    return parti
+
+
 def fibre_non_naturali(comp):
-    """(percentuale non naturale o None, scarto_certo). Senza percentuali: None; solo fibre non naturali nominate: certo."""
-    comp = re.sub(r"\b(fodera|lining|imbottitura)\b[^.;]*", " ", comp or "", flags=re.I)
+    """(percentuale non naturale o None, scarto_certo), solo sulla stoffa esterna; con piu' parti esterne vale la peggiore.
+    Senza percentuali: None; solo fibre non naturali nominate: certo."""
+    parti = stoffa_esterna(comp)
+    note = [x for x in map(_fibre, parti) if x[0] is not None]
+    return max(note) if note else _fibre(" ".join(parti))
+
+
+def _fibre(comp):
     fib = "|".join(NATURALI + NON_NAT)
     dopo = re.findall(rf"\b({fib})\b\s*(\d{{1,3}})\s*%", comp, re.I)          # "Cotone 98% Elastan 2%"
     prima = re.findall(rf"(\d{{1,3}})\s*%\s*(?:di\s+)?\b({fib})\b", comp, re.I)  # "100% lana"
@@ -194,8 +221,17 @@ def cerca(a):
             sc["slim"] += 1; continue
         if escl and escl.search(nome):
             sc["altro"] += 1; continue
-        letti += 1
-        base = variation(r["pid"]); chiamate += 1
+        letti += 1; chiamate += 1
+        try:
+            base = variation(r["pid"])
+        except urllib.error.HTTPError as e:
+            if e.code < 500:  # 403/429: ci si ferma
+                raise
+            # scheda rotta sul sito: il capo resta, da verificare, e la ricerca continua
+            ok.append((float(r.get("prezzo_eur") or 0), " | ".join(str(x).replace("|", "/") for x in (
+                nome, f"{float(r['prezzo_eur']):.2f}" if r.get("prezzo_eur") else "-", "-", "da verificare", ", ".join(f"{t} non verificata" for t in lista_taglie(a.taglia)) or "-",
+                "-", r.get("url") or "-", "-"))))
+            continue
         at = attrs(base)
         comp, vest = at.get("Composizione") or "", at.get("Vestibilità") or ""
         tipo = at.get("Tipo") or ""
@@ -240,7 +276,7 @@ def cerca(a):
         ok.append((float(prezzo) if prezzo is not None else 0.0,
                    " | ".join(x.replace("|", "/").replace("\n", " ").strip() for x in (
                        con_categoria(nome, tipo), f"{float(prezzo):.2f}" if prezzo is not None else "-", ", ".join(liberi) or "-",
-                       comp[:80] or "da verificare", tg, vest or "-", r.get("url") or "-", "-"))))
+                       comp[:160] or "da verificare", tg, vest or "-", r.get("url") or "-", "-"))))
     ok.sort(key=lambda x: x[0])
     for _, riga in ok:
         print(riga)

@@ -13,8 +13,8 @@ flowchart TD
     F -- "Abbigliamento, scarpe,&lt;br/&gt;cappelli" --&gt; G["Chiama il plugin cerca-abbigliamento&lt;br/&gt;output = grezzo&lt;br/&gt;cartella = ricerca/&lt;br/&gt;negozi solo se utente li ha nominati"]
   end
 
-  subgraph PLUG["PLUGIN CERCA-ABBIGLIAMENTO v0.27"]
-    G --&gt; H["PASSO 2 - Tutte le domande prima della ricerca,&lt;br/&gt;in una sola pausa, nessun valore predefinito"]
+  subgraph PLUG["PLUGIN CERCA-ABBIGLIAMENTO v0.41"]
+    G --&gt; H["PASSO 2 - Tutte le domande prima della ricerca,&lt;br/&gt;in due schermate (maglioni fino a quattro),&lt;br/&gt;nessun valore predefinito"]
     H --&gt; H1["Negozi: 3 menu a scelta multipla&lt;br/&gt;salto solo se il parametro negozi è già passato"]
     H --&gt; H2["Colori: 4 modalità&lt;br/&gt;chiesta sempre, anche se i colori sono già passati"]
     H --&gt; H3["Specifiche particolari: risposta libera&lt;br/&gt;vuota o 'nessuna' = nessuna specifica"]
@@ -26,8 +26,8 @@ flowchart TD
     I["Controllo gratuito prima del lancio:&lt;br/&gt;il negozio ha almeno un livello di lettura utilizzabile?"]
     I -- "No" --&gt; I1["saltato + motivo"]
     I -- "Sì" --&gt; J["PASSO 3 - Ricerche in parallelo&lt;br/&gt;stesso turno"]
-    J --&gt; K1["Sub-agenti leggeri, uno per negozio&lt;br/&gt;Zara, Decathlon,&lt;br/&gt;Amazon prodotti generici"]
-    J --&gt; K2["Script Python lanciati dal principale,&lt;br/&gt;senza sub-agente, 0 crediti:&lt;br/&gt;Spada Roma, Doppelganger, OVS, Vinted,&lt;br/&gt;Zalando, Dan John,&lt;br/&gt;Amazon abbigliamento"]
+    J --&gt; K1["Sub-agenti leggeri, uno per negozio&lt;br/&gt;Zara, Zalando, Decathlon,&lt;br/&gt;Amazon prodotti generici"]
+    J --&gt; K2["Script Python lanciati dal principale,&lt;br/&gt;senza sub-agente, 0 crediti:&lt;br/&gt;Spada Roma, Doppelganger, OVS, Vinted,&lt;br/&gt;Dan John, Amazon abbigliamento&lt;br/&gt;un solo lancio per negozio"]
   end
   K1 --&gt; L(["Continua nel diagramma 3: dentro il sub-agente"])
   K2 --&gt; L
@@ -41,7 +41,7 @@ flowchart TD
   N --&gt; O{"Modalità di output"}
 
   subgraph GREZ["Uso nel consulente: output grezzo"]
-    O -- "grezzo" --&gt; P["filtra_candidati.py applica i veti oggettivi:&lt;br/&gt;fibre non naturali oltre 20% (anche acrilica), budget,&lt;br/&gt;slim, taglia non disponibile, stato Vinted&lt;br/&gt;assegna un ID a ogni candidato → candidati.json"]
+    O -- "grezzo" --&gt; P["filtra_candidati.py applica i veti oggettivi:&lt;br/&gt;fibre non naturali oltre 20% nella stoffa esterna, budget,&lt;br/&gt;slim, taglia non disponibile, stato Vinted&lt;br/&gt;assegna un ID a ogni candidato → candidati.json"]
     P --&gt; Q["Claude valuta i sopravvissuti:&lt;br/&gt;colore reale, fit, taglia sulle misure,&lt;br/&gt;voto /10 con motivo e rischi"]
     Q --&gt; R{"Voto 7 o più?"}
     R -- "Sì" --&gt; S["Scrive dati.json&lt;br/&gt;build_proposte.py → proposte/articolo.html&lt;br/&gt;pagina locale con foto incorporate"]
@@ -49,9 +49,9 @@ flowchart TD
   end
 
   subgraph TAB["Uso diretto del plugin: output tabella"]
-    O -- "tabella" --&gt; T["PASSO 5 - Unisce, scarta, toglie doppioni&lt;br/&gt;voto base 0-10 a ogni candidato:&lt;br/&gt;solo qualità oggettiva, senza gradimento"]
+    O -- "tabella" --&gt; T["PASSO 5 - Unisce, scarta, toglie doppioni&lt;br/&gt;Claude dà la qualità 0-10 e nomina i capi del guardaroba;&lt;br/&gt;filtra.py verifica calcola voto base e totale, senza tetto"]
     T --&gt; U{"Voto base 7 o più?"}
-    U -- "Sì" --&gt; V["Tabella di tutti i prodotti con voto base 7 o più&lt;br/&gt;nessun tetto di numero&lt;br/&gt;ordine: voto, poi prezzo&lt;br/&gt;Maglioni: bonus e malus con motivo&lt;br/&gt;(gradimento, abbinamento, complementarietà&lt;br/&gt;letti dal guardaroba a runtime, solo in locale)&lt;br/&gt;ordine = somma, colonna totale&lt;br/&gt;+ Miglior scelta + esito per negozio + criteri usati"]
+    U -- "Sì" --&gt; V["Tabella di tutti i prodotti con voto base 7 o più&lt;br/&gt;nessun tetto di numero&lt;br/&gt;ordine: voto, poi prezzo&lt;br/&gt;voto base = qualità + abbinamento + complementarietà + doppione&lt;br/&gt;(guardaroba letto a runtime, solo in locale)&lt;br/&gt;totale = voto base + gradimento (maglioni)&lt;br/&gt;+ Miglior scelta + esito per negozio + criteri usati"]
     U -- "Nessuno" --&gt; U1["Mostra i migliori, al massimo 5,&lt;br/&gt;con avviso 'Nessun capo raggiunge il voto 7'"]
   end
 
@@ -72,9 +72,9 @@ flowchart TD
   X4 --&gt; Z
 </pre><h2>3. Dentro il sub-agente di un negozio</h2><pre class="mermaid">
 flowchart TD
-  A(["Sub-agente di un negozio&lt;br/&gt;Zara, Decathlon, Amazon,&lt;br/&gt;più Zalando, Dan John, OVS e Vinted solo come ripiego se lo script fallisce&lt;br/&gt;riceve: skill del negozio, criteri, esclusioni,&lt;br/&gt;formato, cartella dei contatori"]) --&gt; B["Cerca nel catalogo con la catena di lettura del negozio&lt;br/&gt;dal gratuito al costoso"]
+  A(["Sub-agente di un negozio&lt;br/&gt;Zara, Zalando, Decathlon, Amazon,&lt;br/&gt;più Dan John, OVS e Vinted solo come ripiego se lo script fallisce&lt;br/&gt;riceve: skill del negozio, criteri, esclusioni,&lt;br/&gt;formato, cartella dei contatori"]) --&gt; B["Cerca nel catalogo con la catena di lettura del negozio&lt;br/&gt;dal gratuito al costoso"]
   B --&gt; C["Legge una pagina di catalogo&lt;br/&gt;solo i campi che servono, testo e non screenshot"]
-  C --&gt; D["Applica le esclusioni sul titolo e sui filtri&lt;br/&gt;sempre attive: slim, fibre non naturali oltre 20% (anche acrilica),&lt;br/&gt;mai polo in maglia, più quelle passate"]
+  C --&gt; D["Applica le esclusioni sul titolo e sui filtri&lt;br/&gt;sempre attive: slim, fibre non naturali oltre 20% nella stoffa esterna,&lt;br/&gt;mai polo in maglia, più quelle passate"]
   D --&gt; E["Scarta solo con prova esplicita&lt;br/&gt;dato assente = tieni e marca 'da verificare'"]
   E --&gt; F{"Candidato idoneo?&lt;br/&gt;tipo giusto, esclusioni ok, colore in palette,&lt;br/&gt;budget ok, taglia non verificata non disponibile"}
   F -- "No" --&gt; G["Scarto contato:&lt;br/&gt;slim, fibre, polo, taglia, budget, colore, altro"]
@@ -99,7 +99,7 @@ flowchart LR
   subgraph SA["Sub-agenti, catena dal gratuito al costoso"]
     direction TB
     Z1["ZARA"] --&gt; Z2["1. Connettore Zara&lt;br/&gt;zara_search, zara_product&lt;br/&gt;gratuito, taglie per colore"] --&gt; Z3["2. Parallel web_fetch&lt;br/&gt;senza taglie"] --&gt; Z4["3. Jina&lt;br/&gt;ricerca ok, scheda 403"] --&gt; Z5["4. Firecrawl&lt;br/&gt;ultima riserva"]
-    ZA["ZALANDO&lt;br/&gt;sub-agente solo come riserva"] --&gt; ZA1["1. WebFetch"] --&gt; ZA2["2. Parallel"] --&gt; ZA3["3. Jina"] --&gt; ZA4["4. Firecrawl&lt;br/&gt;mai per le sole taglie"]
+    ZA["ZALANDO&lt;br/&gt;ordine fisso"] --&gt; ZA1["1. Parallel"] --&gt; ZA2["2. Firecrawl, solo i campi utili&lt;br/&gt;mai per le sole taglie"] --&gt; ZA3["3. WebFetch&lt;br/&gt;massimo 3 in parallelo"] --&gt; ZA4["4. zalando.py via Jina&lt;br/&gt;oggi bloccato da Zalando"]
     O1["OVS&lt;br/&gt;sub-agente solo come ripiego"] --&gt; O2["1. Jina con offset&lt;br/&gt;pagine lunghe"] --&gt; O3["2. Parallel"] --&gt; O4["3. Firecrawl&lt;br/&gt;taglie non verificate"]
     D1["DECATHLON"] --&gt; D2["1. Jina"] --&gt; D3["2. Parallel"] --&gt; D4["3. Firecrawl&lt;br/&gt;mai per il solo stock"]
     DJ["DAN JOHN&lt;br/&gt;sub-agente solo come ripiego"] --&gt; DJ1["Firecrawl&lt;br/&gt;location IT&lt;br/&gt;anti-robot = errore, stop"]
@@ -110,11 +110,9 @@ flowchart LR
     direction TB
     OV["OVS&lt;br/&gt;ovs.py cerca&lt;br/&gt;0 crediti, colori non filtrati"]
     VN["VINTED&lt;br/&gt;vinted.py cerca&lt;br/&gt;0 crediti, senza login&lt;br/&gt;1 scheda al secondo&lt;br/&gt;solo condizioni ammesse"]
-    ZS["ZALANDO&lt;br/&gt;zalando.py cerca&lt;br/&gt;via Jina, taglie verificate"]
     AS["AMAZON abbigliamento&lt;br/&gt;amazon.py cerca&lt;br/&gt;Prime non verificato&lt;br/&gt;anti-robot: stop, riserva"]
-    DJS["DAN JOHN&lt;br/&gt;danjohn.py cerca&lt;br/&gt;via Jina, 0 crediti, solo uomo"]
+    DJS["DAN JOHN&lt;br/&gt;danjohn.py cerca&lt;br/&gt;intero catalogo in un minuto&lt;br/&gt;via Jina, 0 crediti, solo uomo"]
     DJS --&gt; SF
-    ZS --&gt; SF
     AS --&gt; SF
     ER["ERRORE 403, 429 o anti-robot:&lt;br/&gt;negozio chiuso con esito errore,&lt;br/&gt;nessun altro tentativo"]
     SR["SPADA ROMA&lt;br/&gt;spadaroma.py&lt;br/&gt;0 crediti, solo uomo"]

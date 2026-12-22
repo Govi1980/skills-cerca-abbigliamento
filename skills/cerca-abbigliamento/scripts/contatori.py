@@ -63,7 +63,7 @@ def scrivi_file(cartella, negozio, coppie):
 def leggi(cartella):
     dati, errori = {}, []
     for nome in sorted(os.listdir(cartella)):
-        if not nome.endswith(".txt") or nome.startswith("."):
+        if not nome.endswith(".txt") or not NEGOZIO.match(nome[:-4]):  # log-ovs.txt e simili non sono negozi
             continue
         d = {}
         for riga in open(os.path.join(cartella, nome), encoding="utf-8").read().splitlines():

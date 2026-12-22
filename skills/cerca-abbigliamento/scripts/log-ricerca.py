@@ -254,13 +254,16 @@ def sezione_voti(voti):
     if not voti:
         return ["nessun capo valutato"]
     righe = []
+    voce = lambda x, k: "-" if numero(x.get(k)) is None else f"{numero(x[k]):{'g' if k == 'qualita' else '+g'}}"
     for x in sorted(voti, key=lambda y: -(numero(y.get("base")) or 0) - (numero(y.get("bonus")) or 0) - (numero(y.get("malus")) or 0)):
         b, bo, ma = numero(x.get("base")), numero(x.get("bonus")) or 0.0, numero(x.get("malus")) or 0.0
         tot = f"{b + bo + ma:g}" if b is not None else "-"
         stato = x.get("esito", "-")
         motivo = x.get("motivo_esclusione") if stato == "escluso" else x.get("motivo")
-        righe.append(f"| {x.get('id', '-')} | {ridotto(x.get('negozio', '-'), 20)} | {ridotto(x.get('titolo', '-'), 50)} | {x.get('base', '-')} | {bo:+g} | {ma:+g} | {tot} | {stato} | {ridotto(motivo or '-', 120)} |")
-    return [tab(["id", "negozio", "titolo", "voto base", "bonus", "malus", "totale", "esito", "motivo (bonus/malus o esclusione)"], righe)]
+        righe.append(f"| {x.get('id', '-')} | {ridotto(x.get('negozio', '-'), 20)} | {ridotto(x.get('titolo', '-'), 50)} | {voce(x, 'qualita')} | {voce(x, 'abb')} | {voce(x, 'comp')} | {voce(x, 'dop')} | {x.get('base', '-')} | {bo:+g} | {ma:+g} | {tot} | {stato} | {ridotto(motivo or '-', 120)} |")
+    return [tab(["id", "negozio", "titolo", "qualità", "abbinamento", "complementarietà", "doppione", "voto base", "bonus", "malus", "totale", "esito",
+                 "motivo (bonus/malus o esclusione)"], righe),
+            "", "voto base = qualità + abbinamento + complementarietà + doppione; totale = voto base + bonus + malus, senza tetto a 10"]
 
 
 def crediti_firecrawl(voci):
@@ -419,10 +422,16 @@ def principale(a):
             L += [f"- ATTENZIONE: crediti dichiarati ({dichiarati}) diversi da quelli contati ({crediti_tot}): valgono i contati"]
         L += [""]
     eur_fc, eur_ap = crediti_tot * a.eur_credito, usd_tot * a.usd_eur
+    usd_tk = sum(v[4]["usd"] for v in voci)
+    ignoti = sorted({m for v in voci for m in v[4]["senza_tariffa"]})
     L += ["## Costi (stima in euro)",
           f"- Firecrawl: {crediti_tot} crediti × {a.eur_credito:g} € = {eur_fc:.2f} €",
           f"- Apify: {usd_tot:.3f} USD × {a.usd_eur:g} = {eur_ap:.2f} €" + ("" if usd_tot else " (nessun costo registrato: Apify non usato o costo non passato con --costo)"),
-          f"- TOTALE: {eur_fc + eur_ap:.2f} €",
+          f"- TOTALE: {eur_fc + eur_ap:.2f} € (strumenti a pagamento, token esclusi)",
+          (f"- Token Claude: {usd_tk:.2f} USD × {a.usd_eur:g} = {usd_tk * a.usd_eur:.2f} €" if voci else "- Token Claude: non disponibile (trascrizioni assenti)")
+          + (f" (minimo: tariffa sconosciuta per {', '.join(ignoti)})" if ignoti else ""),
+          f"- TOTALE CON TOKEN: {eur_fc + eur_ap + usd_tk * a.usd_eur:.2f} €",
+          "- i token sono valutati alle tariffe API: con un abbonamento Claude non sono una spesa in più, servono a confrontare le ricerche",
           f"- tariffe indicative (non fatture): 1 credito Firecrawl = {a.eur_credito:g} €, 1 USD = {a.usd_eur:g} €; si cambiano con --eur-credito e --usd-eur. Gli altri strumenti non hanno costo per crediti.", ""]
     L += ["## Ripieghi", tab(["negozio", "ordine", "livello/strumento", "esito"], [x for x in rip if x.startswith("|")]) if any(x.startswith("|") for x in rip) else "nessuno", ""]
 
@@ -548,7 +557,7 @@ def autotest():
         ev("assistant", 4, [use("b", "Skill", {"skill": "cerca-abbigliamento:zara"}), use("c", "Agent", {"subagent_type": "cerca-negozio", "description": "Zara"})], id="m2", model="claude-x", usage=u)]) + "\n")
     (prog / "sess" / "subagents" / "agent-1.jsonl").write_text("\n".join([
         ev("user", 5, "usa la skill zara, taglia M"),
-        ev("assistant", 6, [use("d", "WebFetch", {"url": "https://zara.com/it?size=M&price_to=80"})], id="m3", model="claude-h", usage=u),
+        ev("assistant", 6, [use("d", "WebFetch", {"url": "https://zara.com/it?size=M&price_to=80"})], id="m3", model="claude-haiku-4-5", usage=u),
         ev("user", 7, [res("d", "429 too many", True)])]) + "\n")
     cdir = d / "cont"
     cont = carica("contatori")
@@ -559,7 +568,7 @@ def autotest():
                "candidati": {"DJ01": {"negozio": "Dan John", "titolo": "Polo in lana", "scarti": ["polo"]}, "DJ02": {"negozio": "Dan John", "titolo": "Maglione blu", "scarti": []},
                           "DJ03": {"negozio": "Dan John", "titolo": "Maglione verde", "scarti": []}}},
               open(cdir / "candidati.json", "w"))
-    (cdir / "voti.jsonl").write_text(json.dumps({"id": "DJ02", "negozio": "Dan John", "titolo": "Maglione blu", "base": 8, "bonus": 1, "malus": -1, "motivo": "girocollo +1; doppione di Maglione blu, malus -1", "esito": "mostrato"}) + "\n"
+    (cdir / "voti.jsonl").write_text(json.dumps({"id": "DJ02", "negozio": "Dan John", "titolo": "Maglione blu", "qualita": 8.5, "abb": 0.5, "comp": 0, "dop": -1, "base": 8, "bonus": 1, "motivo": "girocollo +1; doppione di Maglione blu, -1", "esito": "mostrato"}) + "\n"
                                      + json.dumps({"id": "ZA03", "negozio": "Zara", "titolo": "Maglia", "base": 6, "esito": "escluso", "motivo_esclusione": "voto base sotto 7"}) + "\n")
     a.cartella, a.usd_eur, a.eur_credito = "", USD_EUR, EUR_CREDITO
     testo, _ = principale(a)
@@ -567,11 +576,17 @@ def autotest():
     assert "crediti Firecrawl contati dalle trascrizioni: 1" in testo and "## Costi (stima in euro)" in testo and "- Firecrawl: 1 crediti" in testo
     assert "0 / contati 0" in testo and "non misurato" in testo
     assert "## Filtri per negozio" in testo and "| DJ01 | Dan John | Polo in lana | polo |" in testo
-    assert "| DJ02 | Dan John | Maglione blu | 8 | +1 | -1 | 8 | mostrato |" in testo and "voto base sotto 7" in testo
+    assert "| DJ02 | Dan John | Maglione blu | 8.5 | +0.5 | +0 | -1 | 8 | +1 | +0 | 9 | mostrato |" in testo and "| ZA03 | Zara | Maglia | - | - | - | - | 6 |" in testo and "voto base sotto 7" in testo
+    # costo dei token: 1 messaggio di sotto-agente con tariffa nota, gli altri con modello sconosciuto
+    assert "- Token Claude: 0.00 USD" in testo and "(minimo: tariffa sconosciuta per claude-x)" in testo and "- TOTALE CON TOKEN: 0.00 €" in testo
+    tk = carica("token-sessione")
+    assert tk.costo_usd("claude-sonnet-5-6", {"input_tokens": 1e6, "output_tokens": 1e6, "cache_creation_input_tokens": 2e6, "cache_read_input_tokens": 1e6,
+                                              "cache_creation": {"ephemeral_1h_input_tokens": 1e6}}) == 2 + 10 + 2.5 + 4 + .1
+    assert tk.costo_usd("claude-haiku-5-5-20260101", {"input_tokens": 100_001}) == 100_001 * .5 / 1e6 and tk.costo_usd("claude-opus-5-7", {}) is None
     assert "- taglia: impostata" in testo and "- budget: impostata" in testo
     assert "--budget <impostato>" in testo and "price_to=<impostato>" in testo and "size=<impostato>" in testo
     assert "| Dan John | presente | 3 | 4 |" in testo and "| Amazon | MANCANTE" in testo
-    assert "cerca-negozio" in testo and "claude-h" in testo and "TOTALE" in testo and "429" in testo
+    assert "cerca-negozio" in testo and "claude-haiku-4-5" in testo and "TOTALE" in testo and "429" in testo
     if os.environ.get("LOG_STAMPA"):
         print(testo)
     p = scrivi_nuovo(d / "out", "x.md", "a"); q = scrivi_nuovo(d / "out", "x.md", "b")

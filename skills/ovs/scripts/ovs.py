@@ -117,7 +117,7 @@ def cerca(a):
             sc["taglia"] += 1; continue
         img = ((p.get("imgs") or {}).get("urls") or ["-"])[0]
         ok.append((prezzo or 0.0, " | ".join(str(x).replace("|", "/").replace("\n", " ").strip() for x in (
-            con_categoria(nome, categoria(p)), f"{prezzo:.2f}" if prezzo is not None else "-", ", ".join(liberi), comp[:80] or "da verificare",
+            con_categoria(nome, categoria(p)), f"{prezzo:.2f}" if prezzo is not None else "-", ", ".join(liberi), comp[:160] or "da verificare",
             ", ".join(f"{t} " + ("disponibile" if any(t in {x.upper() for x in taglie_libere(schede[c["productId"]])} for c in colori) else "non disponibile")
                       for t in lista_taglie(a.taglia)) if a.taglia else "-", vest or "-", url_di(p), img))))
     for _, riga in sorted(ok, key=lambda x: x[0]):
@@ -147,6 +147,16 @@ def autotest():
     assert fibre_non_naturali("52% poliestere 36% acrilica 10% lana 2% elastan")[0] == 90
     assert categoria({"primaryCategoryUrl": "/it/it/c/uomo/abbigliamento/pantaloni/pantaloni-chino/"}) == "pantaloni > pantaloni chino"
     assert categoria({}) == ""
+    # il limite vale sulla stoffa esterna: fodera e imbottitura non contano, prima o dopo che siano scritte
+    assert fibre_non_naturali("ESTERNO: 100% COTONE - FODERA: 100% POLIESTERE - IMBOTTITURA: 100% POLIESTERE - SPALMATURA: 100% POLIURETANO") == (0, False)
+    assert fibre_non_naturali("Fodera: 100% poliestere, Esterno: 90% lana, 10% poliammide") == (10, False)
+    assert fibre_non_naturali("Fodera: 100% viscosa. 100% lana") == (0, False)
+    assert fibre_non_naturali("100% lino (fodera 65% poliestere, 35% cotone)") == (0, False)
+    assert fibre_non_naturali("TESSUTO PRINCIPALE: 100% LANA - FODERA CORPO: 59% POLIESTERE,41% LANA - ALTRE PARTI: 100% POLIAMMIDE") == (0, False)
+    assert fibre_non_naturali("TESSUTO PRINCIPALE: 68% POLIESTERE,32% LANA - FODERA: 100% COTONE")[0] == 68
+    assert fibre_non_naturali("ESTERNO: 100% COTONE - DIETRO: 100% POLIESTERE")[0] == 100
+    assert fibre_non_naturali("FODERA: 100% poliestere") == (None, False)
+    assert fibre_non_naturali("Poliestere") == (None, True) and fibre_non_naturali("Lana, acrilico") == (None, False)
     print("autotest ok")
 
 

@@ -140,7 +140,7 @@ def riga(s, url, taglia):
     prezzo = "da verificare" if s["prezzo"] is None else f"{s['prezzo']:.2f}"
     if s.get("listino") and s["listino"].replace(" €", "").replace(",", ".") != prezzo:
         prezzo += f" (listino {s['listino']})"
-    campi = (con_categoria(s["nome"], s.get("categoria", "")), prezzo, s["colore"] or "-", s["composizione"][:120] or "da verificare", disp,
+    campi = (con_categoria(s["nome"], s.get("categoria", "")), prezzo, s["colore"] or "-", s["composizione"][:160] or "da verificare", disp,
              s["vestibilita"] or "non indicata", url, s["immagine"] or "-", s["collo"] or "non indicato", s["venditore"] or "non indicato")
     return " | ".join(str(x).replace("|", "/").replace("\n", " ").strip() for x in campi)
 
@@ -228,7 +228,7 @@ def argomenti(max_schede, autotest_fn):
     c.add_argument("--genere", default="uomo", choices=("uomo", "donna"))
     c.add_argument("--escludi", default=""); c.add_argument("--tipo", default="", help="regex su titolo, link e categoria: capi di altro tipo = scarto altro"); c.add_argument("--fibre", type=int, default=20)
     c.add_argument("--limite", type=int, default=20); c.add_argument("--max-schede", type=int, default=max_schede)
-    c.add_argument("--contatori", default="")
+    c.add_argument("--contatori", default=""); c.add_argument("--colori", default="", help="solo Dan John: nomi separati da virgola")
     d = sub.add_parser("product"); d.add_argument("ref")
     sub.add_parser("autotest")
     return ap.parse_args()
