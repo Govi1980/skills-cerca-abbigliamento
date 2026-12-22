@@ -12,7 +12,7 @@ Al primo 403/429 o CAPTCHA si ferma: nessun nuovo tentativo, nessun aggiramento.
 import argparse, html, json, os, re, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie
+from doppelganger import T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, categoria_da, con_categoria, tipo_ok
 
 BASE = "https://www.zalando.it"
 JINA = "https://r.jina.ai/"
@@ -50,14 +50,14 @@ def prodotti(page):
     return list(dict.fromkeys(re.findall(r'href="(https://www\.zalando\.it/[a-z0-9-]+-[a-z0-9]{9}-[a-z0-9]{3}\.html)', page)))
 
 
-def jsonld(page):
+def jsonld(page, tipi=("ProductGroup", "Product")):
     for x in re.findall(r"<script[^>]*ld\+json[^>]*>(.*?)</script>", page, re.S):
         try:
             d = json.loads(x)
         except ValueError:
             continue
         for y in d if isinstance(d, list) else [d]:
-            if y.get("@type") in ("ProductGroup", "Product"):
+            if y.get("@type") in tipi:
                 return y
 
 
@@ -83,7 +83,9 @@ def scheda(page):
     listino = re.search(r'"displayPrice":\{"original":\{"formatted":"([^"]+)"', page)
     vend = re.search(r'"fulfillmentLabel":\{[^\[\]]*"label":\[(.*?)\]', page)
     img = re.search(r'property="og:image" content="([^"]+)"', page)
-    return {"nome": f"{(d.get('brand') or {}).get('name', '')} {d.get('name', '')}".strip(), "colore": d.get("color") or "",
+    briciole = (jsonld(page, ("BreadcrumbList",)) or {}).get("itemListElement") or []
+    return {"categoria": categoria_da(i.get("name") for i in briciole),
+            "nome": f"{(d.get('brand') or {}).get('name', '')} {d.get('name', '')}".strip(), "colore": d.get("color") or "",
             "prezzo": min(prezzi)[1] if prezzi else None, "listino": listino.group(1).replace("\xa0", " ") if listino else "",
             "taglie": taglie, "composizione": a.get("Composizione") or a.get("Materiale", ""), "vestibilita": a.get("Vestibilità", ""),
             "collo": " / ".join(a[k] for k in ("Scollo", "Colletto") if a.get(k)), "chiusura": a.get("Chiusura", ""),
@@ -93,8 +95,8 @@ def scheda(page):
 
 
 def motivo_scarto(nome, s, escludi, fibre, budget, taglia, tipo=""):
-    """Stesse regole degli altri script. None = idoneo. `escludi` e `tipo` sono regex; `tipo` (se dato) deve comparire nel nome: altrimenti scarto 'altro' (capo di tipo sbagliato, non conta tra gli idonei)."""
-    if tipo and not re.search(tipo, nome, re.I):
+    """Stesse regole degli altri script. None = idoneo. `escludi` e `tipo` sono regex; `tipo` (se dato) deve comparire nel nome, nel link o nella categoria: altrimenti scarto 'altro' (capo di tipo sbagliato, non conta tra gli idonei)."""
+    if tipo and not tipo_ok(tipo, nome, s.get("link", ""), s.get("categoria", "")):
         return "altro"
     vest, collo, comp = s.get("vestibilita", ""), s.get("collo", ""), s.get("composizione", "")
     testo = " ".join([nome, vest, "collo " + collo, "girocollo" if re.search(r"\btondo\b|paricollo", collo, re.I) else "",
@@ -138,7 +140,7 @@ def riga(s, url, taglia):
     prezzo = "da verificare" if s["prezzo"] is None else f"{s['prezzo']:.2f}"
     if s.get("listino") and s["listino"].replace(" €", "").replace(",", ".") != prezzo:
         prezzo += f" (listino {s['listino']})"
-    campi = (s["nome"], prezzo, s["colore"] or "-", s["composizione"][:120] or "da verificare", disp,
+    campi = (con_categoria(s["nome"], s.get("categoria", "")), prezzo, s["colore"] or "-", s["composizione"][:120] or "da verificare", disp,
              s["vestibilita"] or "non indicata", url, s["immagine"] or "-", s["collo"] or "non indicato", s["venditore"] or "non indicato")
     return " | ".join(str(x).replace("|", "/").replace("\n", " ").strip() for x in campi)
 
@@ -171,6 +173,7 @@ def leggi_scheda(url, conta):
         conta[0] += 1
         s = scheda(get(url))
         if s:
+            s["link"] = url
             return s
 
 
@@ -223,7 +226,7 @@ def argomenti(max_schede, autotest_fn):
     c = sub.add_parser("cerca"); c.add_argument("--query", action="append", required=True)
     c.add_argument("--taglia", default=""); c.add_argument("--budget", type=float, default=1e9)
     c.add_argument("--genere", default="uomo", choices=("uomo", "donna"))
-    c.add_argument("--escludi", default=""); c.add_argument("--tipo", default="", help="regex sul titolo: capi di altro tipo = scarto altro"); c.add_argument("--fibre", type=int, default=20)
+    c.add_argument("--escludi", default=""); c.add_argument("--tipo", default="", help="regex su titolo, link e categoria: capi di altro tipo = scarto altro"); c.add_argument("--fibre", type=int, default=20)
     c.add_argument("--limite", type=int, default=20); c.add_argument("--max-schede", type=int, default=max_schede)
     c.add_argument("--contatori", default="")
     d = sub.add_parser("product"); d.add_argument("ref")
@@ -259,6 +262,14 @@ def autotest():
     assert motivo_scarto("Camicia", dict(s, vestibilita="Regular"), "", 100, 100, "m", "maglion|pullover") == "altro"
     assert bloccata("<title>Access Denied</title>") and not bloccata(page)
     assert mancanti(s, "L") == [] and mancanti(dict(s, composizione="", taglie={}), "L") == ["composizione", "taglie"]
+    briciole = json.dumps({"@type": "BreadcrumbList", "itemListElement": [{"name": n} for n in ("Uomo", "Abbigliamento", "Pantaloni", "Chino")]})
+    k = scheda(f'<script type="application/ld+json">{briciole}</script>' + page)
+    assert k["categoria"] == "Pantaloni > Chino"
+    k = dict(k, vestibilita="Regular", composizione="", nome="B Modello")
+    assert motivo_scarto("B Modello", k, "", 100, 100, "", "pantalon") is None
+    assert motivo_scarto("B Modello", dict(k, categoria="", link="https://www.zalando.it/b-pantaloni-x.html"), "", 100, 100, "", "pantalon") is None
+    assert motivo_scarto("B Modello", dict(k, categoria="Cinture"), "", 100, 100, "", "pantalon") == "altro"
+    assert " | ".join(riga(k, "u", "").split(" | ")[:1]) == "B Modello [cat: Pantaloni > Chino]"
     print("autotest ok")
 
 

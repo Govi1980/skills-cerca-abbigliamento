@@ -11,11 +11,11 @@ Uso:
   filtra.py autotest
 
 Input: <cartella>/<negozio>.jsonl (una riga JSON per candidato: negozio, titolo, prezzo, colore, composizione, taglia,
-vestibilita, link, stato, immagine, misure) e, se presenti, <cartella>/<negozio>.txt (contatori di contatori.py).
+vestibilita, link, stato, immagine, misure, categoria) e, se presenti, <cartella>/<negozio>.txt (contatori di contatori.py).
 Un negozio che ha girato ma non ha candidati scrive comunque un .jsonl vuoto (o i contatori): file assente = FALLITO.
 
 Controlli, in questo ordine (il primo che scatta e' il motivo dello scarto):
-  tipo (regex sul titolo), esclusioni fisse del profilo + --escludi (su titolo, vestibilita, misure), budget, slim,
+  tipo (regex sul titolo, sulle parole del link o sulla categoria del negozio), esclusioni fisse del profilo + --escludi (su titolo, vestibilita, misure, ultima voce della categoria), budget, slim,
   polo in maglia, fibre non naturali oltre la soglia (acrilico/acrilica compresi), palette dei colori,
   taglia (scarto solo se TUTTE le taglie richieste sono verificate non disponibili; se l'annuncio dichiara la taglia
   italiana e si cercano taglie numeriche, decide quella e non il numero W), stato Vinted.
@@ -35,11 +35,12 @@ QUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, QUI)
 sys.path.insert(0, os.path.join(QUI, "..", "..", "doppelganger", "scripts"))
 import contatori
-from doppelganger import decide_it, senza_w
+from doppelganger import decide_it, senza_w, tipo_ok
 
 NON_NAT = re.compile(r"poliest|polyest|acril|acryl|poliammid|poliamid|polyamid|nylon|nailon|elast|spandex|lycra|viscos|"
                      r"rayon|modal|lyocell|tencel|acetat|poliuretan|polyuret|polipropilen|polyprop|pvc|similpelle|ecopelle", re.I)
 SCARTI = ("slim", "fibre", "polo", "taglia", "budget", "colore", "altro")
+CAT = re.compile(r"\s*\[cat: ([^\]]*)\]")  # categoria messa dagli script in coda al titolo
 PREFIX = {"doppelganger": "DP", "spadaroma": "SP", "ovs": "OV", "zara": "ZA", "zalando": "ZL", "vinted": "VI",
           "decathlon": "DE", "amazon": "AM", "danjohn": "DJ"}
 VINTED_OK = ("nuovo con cartellino", "nuovo senza cartellino", "ottimo")
@@ -134,25 +135,26 @@ def valuta(r, o):
     titolo, vest = str(r.get("titolo", "")), str(r.get("vestibilita", ""))
     extra = " ".join(str(r.get(k, "")) for k in ("misure", "note", "descrizione"))
     testo = " ".join([titolo, vest, extra])
+    foglia = str(r.get("categoria", "")).split(">")[-1]  # solo l'ultima voce: "Maglieria e felpe" non e' una felpa
     scarti, dv = [], []
 
     def scarta(chiave, testo_):
         scarti.append((chiave, testo_))
 
-    if o.tipo and not re.search(o.tipo, titolo, re.I):
+    if o.tipo and not tipo_ok(o.tipo, titolo, r.get("link", ""), r.get("categoria", "")):
         scarta("altro", "tipo di capo diverso")
     elif o.fisse and re.search(o.fisse, norm(titolo + " " + vest + " " + extra), re.I):
         m = re.search(o.fisse, norm(titolo + " " + vest + " " + extra), re.I)
         scarta("altro", f"esclusione fissa ({m.group(0)})")
-    elif o.escludi and re.search(o.escludi, norm(testo), re.I):
-        m = re.search(o.escludi, norm(testo), re.I)
+    elif o.escludi and re.search(o.escludi, norm(testo + " " + foglia), re.I):
+        m = re.search(o.escludi, norm(testo + " " + foglia), re.I)
         scarta("altro", f"esclusione ({m.group(0)})")
     p = num(r.get("prezzo"))
     if p is None:
         dv.append("prezzo")
     elif p > o.budget and not scarti:
         scarta("budget", "oltre il budget")
-    if not scarti and re.search(r"\bslim\b", norm(titolo + " " + vest)):
+    if not scarti and re.search(r"\bslim\b", norm(titolo + " " + vest + " " + foglia)):
         scarta("slim", "slim fit")
     if not scarti and re.search(r"\bpolo\b", norm(titolo)) and re.search(KNIT, norm(testo + " " + str(r.get("composizione", ""))), re.I) \
             and not re.search(r"pique", norm(testo)):
@@ -253,6 +255,10 @@ def esegui(o):
         idonei = 0
         for i, r in enumerate(righe or [], 1):
             r = {k: v for k, v in r.items() if v not in (None, "")}
+            m = CAT.search(str(r.get("titolo", "")))
+            if m:  # serve solo a --tipo: fuori dal titolo per gli altri controlli, il log e Notion
+                r["titolo"] = CAT.sub("", str(r["titolo"]))
+                r.setdefault("categoria", m.group(1))
             v = valuta(r, o)
             cid = f"{pre}{i:02d}"
             r.update(id=cid, scarti=[t for _, t in v["scarti"]], da_verificare=v["da_verificare"], flag_colore=v["flag_colore"],
@@ -508,6 +514,23 @@ def autotest():
     assert len(incoerenze_guardaroba([dict(id="J", base=6, dop=-1, presente=True, esito="escluso", motivo_esclusione="Doppione di Chino beige")])) == 1
     open(os.path.join(d3, "voti.jsonl"), "a").write(json.dumps({"id": "VI01", "comp": 0, "simile_a": "Chino"}) + "\n")
     assert verifica([d3]) == 1
+    # --tipo: titolo, parole del link, categoria del negozio (anche come "[cat: ...]" nel titolo)
+    d4 = tempfile.mkdtemp()
+    righe = [dict(titolo="Marca Relaxed Fit", link="https://www.zalando.it/marca-relaxed-fit-pantaloni-beige-xx2-b11.html"),
+             dict(titolo="Marca Modello", link="https://www.amazon.it/dp/B000000001", categoria="Abbigliamento > Pantaloni"),
+             dict(titolo="Marca Modello [cat: Pantaloni > Chino]", link="https://www.amazon.it/dp/B000000002"),
+             dict(titolo="Marca Modello", link="https://www.amazon.it/dp/B000000003"),
+             dict(titolo="Marca cintura in pelle [cat: Accessori > Cinture]", link="https://www.amazon.it/dp/B000000004")]
+    open(os.path.join(d4, "amazon.jsonl"), "w").write("".join(json.dumps(dict(x, negozio="Amazon", prezzo=50)) + "\n" for x in righe))
+    c4, r4, _ = esegui(opzioni([d4, "--tipo", "pantalon|chino"]))
+    assert [bool(c["scarti"]) for c in c4.values()] == [False, False, False, True, True], [c["scarti"] for c in c4.values()]
+    assert c4["AM03"]["titolo"] == "Marca Modello" and c4["AM03"]["categoria"] == "Pantaloni > Chino"
+    # l'ultima voce della categoria vale anche per --escludi e slim, le voci superiori no
+    o4 = opzioni([d4, "--tipo", "pantalon", "--escludi", "jeans|felpe"])
+    base = dict(titolo="Marca Modello", prezzo=50, link="u")
+    assert valuta(dict(base, categoria="Pantaloni > Jeans"), o4)["scarti"][0][1].startswith("esclusione")
+    assert valuta(dict(base, categoria="Pantaloni > Pantaloni slim"), o4)["scarti"][0][0] == "slim"
+    assert not valuta(dict(base, categoria="Maglieria e felpe > Pantaloni"), o4)["scarti"]
     print("autotest ok")
 
 

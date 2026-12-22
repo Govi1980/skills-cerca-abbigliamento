@@ -143,6 +143,22 @@ def senza_w(taglia, richieste):
     return re.sub(r"\bW ?\d{2}\b", "", taglia, flags=re.I) if decide_it(taglia, richieste) else taglia
 
 
+def tipo_ok(tipo, titolo, link="", categoria=""):
+    """--tipo si cerca nel titolo, nelle parole del link e nella categoria dichiarata dal negozio."""
+    slug = urllib.parse.unquote(re.split(r"[?#]", str(link))[0].rstrip("/").rsplit("/", 1)[-1])
+    return any(re.search(tipo, t, re.I) for t in (str(titolo), re.sub(r"[-_.]+", " ", slug), str(categoria)) if t)
+
+
+def categoria_da(nomi):
+    """Ultimi due livelli di un percorso di categorie: ['Uomo', 'Pantaloni', 'Chino'] -> 'Pantaloni > Chino'."""
+    return " > ".join([str(n).strip() for n in nomi or [] if str(n or "").strip()][-2:])
+
+
+def con_categoria(nome, categoria):
+    """Titolo stampato con la categoria in coda: filtra.py la stacca e la usa per --tipo."""
+    return f"{nome} [cat: {categoria}]" if categoria else nome
+
+
 def fibre_non_naturali(comp):
     """(percentuale non naturale o None, scarto_certo). Senza percentuali: None; solo fibre non naturali nominate: certo."""
     comp = re.sub(r"\b(fodera|lining|imbottitura)\b[^.;]*", " ", comp or "", flags=re.I)
@@ -223,7 +239,7 @@ def cerca(a):
         prezzo = r.get("prezzo_eur")
         ok.append((float(prezzo) if prezzo is not None else 0.0,
                    " | ".join(x.replace("|", "/").replace("\n", " ").strip() for x in (
-                       nome, f"{float(prezzo):.2f}" if prezzo is not None else "-", ", ".join(liberi) or "-",
+                       con_categoria(nome, tipo), f"{float(prezzo):.2f}" if prezzo is not None else "-", ", ".join(liberi) or "-",
                        comp[:80] or "da verificare", tg, vest or "-", r.get("url") or "-", "-"))))
     ok.sort(key=lambda x: x[0])
     for _, riga in ok:

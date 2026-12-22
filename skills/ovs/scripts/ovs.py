@@ -13,7 +13,7 @@ import argparse, json, os, re, sys, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie
+from doppelganger import T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, categoria_da, con_categoria
 
 BASE = "https://www.ovs.it"
 API = BASE + "/on/demandware.store/Sites-ovs-Site/it_IT/ProductApi-Product"
@@ -48,6 +48,11 @@ def taglie_libere(p):
 
 def composizione(p):
     return p.get("careLabelCompoExtended") or p.get("careLabelCompo") or ""
+
+
+def categoria(p):
+    """'.../abbigliamento/pantaloni/pantaloni-chino/' -> 'pantaloni > pantaloni chino'."""
+    return categoria_da(str(p.get("primaryCategoryUrl") or "").replace("-", " ").split("/"))
 
 
 def url_di(p):
@@ -112,7 +117,7 @@ def cerca(a):
             sc["taglia"] += 1; continue
         img = ((p.get("imgs") or {}).get("urls") or ["-"])[0]
         ok.append((prezzo or 0.0, " | ".join(str(x).replace("|", "/").replace("\n", " ").strip() for x in (
-            nome, f"{prezzo:.2f}" if prezzo is not None else "-", ", ".join(liberi), comp[:80] or "da verificare",
+            con_categoria(nome, categoria(p)), f"{prezzo:.2f}" if prezzo is not None else "-", ", ".join(liberi), comp[:80] or "da verificare",
             ", ".join(f"{t} " + ("disponibile" if any(t in {x.upper() for x in taglie_libere(schede[c["productId"]])} for c in colori) else "non disponibile")
                       for t in lista_taglie(a.taglia)) if a.taglia else "-", vest or "-", url_di(p), img))))
     for _, riga in sorted(ok, key=lambda x: x[0]):
@@ -140,6 +145,8 @@ def autotest():
     assert taglie_libere(p) == ["M"]
     assert fibre_non_naturali("100% ACRILICA")[0] == 100
     assert fibre_non_naturali("52% poliestere 36% acrilica 10% lana 2% elastan")[0] == 90
+    assert categoria({"primaryCategoryUrl": "/it/it/c/uomo/abbigliamento/pantaloni/pantaloni-chino/"}) == "pantaloni > pantaloni chino"
+    assert categoria({}) == ""
     print("autotest ok")
 
 

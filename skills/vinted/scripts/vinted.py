@@ -11,7 +11,7 @@ Legge una scheda al secondo. Al primo 403/429 o controllo anti-robot si ferma: n
 import argparse, contextlib, io, json, os, re, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import NATURALI, NON_NAT, T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, senza_w
+from doppelganger import NATURALI, NON_NAT, T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, senza_w, categoria_da, con_categoria
 
 BASE = "https://www.vinted.it"
 BUONE_CONDIZIONI = ("Nuovo con cartellino", "Nuovo senza cartellino", "Ottime")
@@ -61,6 +61,9 @@ def scheda(page):
          re.findall(r'"code":"(brand|size|status|material|color)","data":\{[^{}]*?"value":"((?:[^"\\]|\\.)*)"', page)}
     d = re.search(r'"description":"((?:[^"\\]|\\.)*)","image"', page)
     a["descrizione"] = testo_json(d.group(1)) if d else ""
+    b = re.search(r'"breadcrumbs":\[(.*?)\]', page)
+    a["categoria"] = categoria_da(testo_json(t) for t, u in re.findall(r'"title":"((?:[^"\\]|\\.)*)","url":"([^"]*)"', b.group(1) if b else "")
+                                  if "/brand/" not in u)  # l'ultima briciola e' la marca
     a["venduto"] = '"can_buy":false' in page or '"is_reserved":true' in page
     return a
 
@@ -123,7 +126,7 @@ def cerca(a):
                 sc["fibre"] += 1; continue
             img = (p.get("thumbnailUrl") or "-")
             ok.append((prezzo, " | ".join(str(x).replace("|", "/").replace("\n", " ").strip() for x in (
-                f"{nome} [{stato}]", f"{prezzo:.2f}", s.get("color") or "-", (percentuali or materiale)[:80] or "da verificare",
+                f"{con_categoria(nome, s.get('categoria'))} [{stato}]", f"{prezzo:.2f}", s.get("color") or "-", (percentuali or materiale)[:80] or "da verificare",
                 taglia or "-", "-", BASE + p["url"], img))))
     except (OSError, ValueError, KeyError) as e:  # HTTPError (403/429) compreso: ci si ferma qui
         errore = str(e)
@@ -166,6 +169,9 @@ def autotest():
     finally:
         get = vero
     assert "scarti slim 0 fibre 0 polo 0 taglia 1" in out.getvalue(), out.getvalue()
+    b = ('"breadcrumbs":[{"title":"Uomo","url":"/catalog/5-men"},{"title":"Vestiti","url":"/catalog/2050-clothing"},{"title":"Pantaloni","url":"/catalog/34-trousers"},'
+         '{"title":"Pantaloni chino","url":"/catalog/1820-chinos"},{"title":"X Pantaloni chino","url":"/catalog/1820-chinos/brand/1-x"}]')
+    assert scheda(b)["categoria"] == "Pantaloni > Pantaloni chino"
     print("autotest ok")
 
 
