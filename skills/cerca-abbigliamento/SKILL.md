@@ -45,9 +45,11 @@ Per un capo che non è un maglione bastano quindi due schermate. Prima della pri
 `negozi` = elenco o `tutti`. Se passato, usalo senza chiedere.
 
 Altrimenti mostra tre domande a scelta multipla (max 4 voci ciascuna) nello stesso giro, titolo "In quali negozi cerco? (1 di 3)", "(2 di 3)" e "(3 di 3)", con il testo "Seleziona i negozi. Nessuna selezione in tutte = tutti.":
-- 1: Zara (consigliato; uomo/donna); Zalando (consigliato; taglie spesso non verificabili); OVS (consigliato).
+- 1: Tutti i negozi tranne Decathlon (scorciatoia scelta dall'utente, mai un default: equivale a Zara, Zalando, OVS, Spada Roma, Dan John, Doppelganger, Jack & Jones, Vinted e Amazon); Zara (consigliato; uomo/donna); Zalando (consigliato; taglie spesso non verificabili); OVS (consigliato).
 - 2: Spada Roma (consigliato; solo uomo, elegante); Dan John (solo uomo); Doppelganger (solo uomo); Jack & Jones (solo uomo; pagine lente).
 - 3: Vinted (consigliato; usato, solo Ottimo o meglio, lento; funziona anche senza browser); Decathlon (sport/outdoor); Amazon (molti crediti).
+
+**"Tutti i negozi tranne Decathlon"** (prima voce della domanda 1) è una scelta dell'utente, mai un default. Se è selezionata: tutti i negozi del passo 3 tranne Decathlon (Jack & Jones compreso), e le altre voci delle domande 1 e 2 non servono; se l'utente seleziona anche Decathlon (domanda 3), Decathlon si lancia. Per il genere donna restano esclusi i negozi solo uomo. Le 10 voci dei negozi stanno in 3 domande da 4, 4 e 3 voci: nessun negozio sparisce. Nell'elenco numerato senza menu la scorciatoia è la voce 1 e i negozi scorrono da 2.
 
 Senza menu: elenco numerato, accetta "1, 3 e 5" o "tutti". Nessuna selezione o "tutti", scelto dall'utente = tutti i negozi del passo 3, esclusi quelli non pertinenti al genere (Doppelganger, Spada Roma, Dan John e Jack & Jones se donna). Il browser non collegato non esclude nessun negozio: Vinted e Amazon passano alla lettura di pagine web (WebFetch, Jina), come da loro skill. Un negozio non scelto non si lancia.
 
