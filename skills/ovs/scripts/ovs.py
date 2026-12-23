@@ -9,11 +9,13 @@ Uso:
 I colori elencati sono quelli con la taglia ordinabile online: il confronto con la palette lo fa il chiamante.
 Al primo 403/429 si ferma: nessun nuovo tentativo, nessun aggiramento.
 """
-import argparse, json, os, re, sys, urllib.parse, urllib.request
+import argparse, contextlib, io, json, os, re, sys, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, categoria_da, con_categoria, parti_taglia, taglia_chiesta
+from doppelganger import UA, fibre_non_naturali, lista_taglie, categoria_da, con_categoria, parti_taglia, taglia_chiesta
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "zalando", "scripts"))
+from zalando import chiudi
 
 BASE = "https://www.ovs.it"
 API = BASE + "/on/demandware.store/Sites-ovs-Site/it_IT/ProductApi-Product"
@@ -79,61 +81,51 @@ def product(ref):
 def cerca(a):
     escl = re.compile(a.escludi, re.I) if a.escludi else None
     sc = dict(slim=0, fibre=0, polo=0, taglia=0, budget=0, colore=0, altro=0)
-    pids = []
-    for q in a.query:
-        pids += search(q, 40)
-    chiamate, visti, ok, letti = len(a.query), set(), [], 0
-    for pid in dict.fromkeys(pids):
-        if len(ok) >= a.limite or (a.max_schede and letti >= a.max_schede):
-            break
-        if pid in visti:  # altro colore di un modello gia' letto
-            continue
-        p = scheda(pid); chiamate += 1; letti += 1
-        colori = valori(p, "color") or [{"displayValue": "-", "productId": p["id"]}]
-        visti.update(c["productId"] for c in colori)
-        nome, comp, vest = p.get("productName") or "", composizione(p), p.get("fitType") or ""
-        testo = " ".join([nome, vest, p.get("longDescription") or ""])
-        prezzo = ((p.get("price") or {}).get("sales") or {}).get("value")
-        if prezzo is not None and prezzo > a.budget:
-            sc["budget"] += 1; continue
-        if re.search(r"\bslim\b", nome + " " + vest, re.I):
-            sc["slim"] += 1; continue
-        if re.search(r"\bpolo\b", nome, re.I) and re.search(r"maglia|maglieria|lana|cashmere|merino|knit", testo + " " + comp, re.I) \
-                and not re.search(r"piqu[eé]", testo + " " + comp, re.I):
-            sc["polo"] += 1; continue
-        if escl and escl.search(testo):
-            sc["altro"] += 1; continue
-        nn, certo = fibre_non_naturali(comp)
-        if certo or (nn is not None and nn > a.fibre):
-            sc["fibre"] += 1; continue
-        schede = {p["id"]: p}
-        altri = [c["productId"] for c in colori if c["productId"] not in schede]
-        with ThreadPoolExecutor(4) as ex:
-            schede.update(zip(altri, ex.map(scheda, altri)))
-        chiamate += len(altri)
-        liberi = [c["displayValue"] for c in colori
-                  if any(not a.taglia or taglia_chiesta(t, lista_taglie(a.taglia)) for t in taglie_libere(schede[c["productId"]]))]
-        if not liberi:
-            sc["taglia"] += 1; continue
-        img = ((p.get("imgs") or {}).get("urls") or ["-"])[0]
-        ok.append((prezzo or 0.0, " | ".join(str(x).replace("|", "/").replace("\n", " ").strip() for x in (
-            con_categoria(nome, categoria(p)), f"{prezzo:.2f}" if prezzo is not None else "-", ", ".join(liberi), comp[:160] or "da verificare",
-            ", ".join(f"{t} " + ("disponibile" if any(t in set().union(*map(parti_taglia, taglie_libere(schede[c["productId"]]))) for c in colori) else "non disponibile")
-                      for t in lista_taglie(a.taglia)) if a.taglia else "-", vest or "-", url_di(p), img))))
-    for _, riga in sorted(ok, key=lambda x: x[0]):
-        print(riga)
-    stato = "ok" if ok else "nessun risultato"
-    stop = "K" if len(ok) >= a.limite else ("schede" if a.max_schede and letti >= a.max_schede else "finiti")
-    print(f"ESITO: {stato}, {len(ok)} risultati, via ProductApi, {chiamate} chiamate, 0 crediti | contatori: letti {letti}, "
-          f"idonei {len(ok)}, scarti slim {sc['slim']} fibre {sc['fibre']} polo {sc['polo']} taglia {sc['taglia']} "
-          f"budget {sc['budget']} colore {sc['colore']} altro {sc['altro']}, pagine {len(a.query)}, stop {stop}")
-    if a.contatori:
-        a.contatori = cartella_contatori(a.contatori)
-        coppie = [("esito", stato), ("risultati", len(ok)), ("via", "ProductApi"), ("chiamate", chiamate), ("crediti", 0),
-                  ("letti", letti), ("idonei", len(ok))] + list(sc.items()) + [("pagine", len(a.query)), ("stop", stop),
-                  ("errore", "-"), ("ripieghi", "-"), ("letto", 0), ("durata", int(__import__("time").time() - T0))]
-        with open(os.path.join(a.contatori, "ovs.txt"), "w", encoding="utf-8") as f:
-            f.write("\n".join(f"{k}={v}" for k, v in coppie) + "\n")
+    pids, chiamate, visti, ok, letti, errore = [], len(a.query), set(), [], 0, None
+    try:
+        for q in a.query:
+            pids += search(q, 40)
+        for pid in dict.fromkeys(pids):
+            if len(ok) >= a.limite or (a.max_schede and letti >= a.max_schede):
+                break
+            if pid in visti:  # altro colore di un modello gia' letto
+                continue
+            p = scheda(pid); chiamate += 1; letti += 1
+            colori = valori(p, "color") or [{"displayValue": "-", "productId": p["id"]}]
+            visti.update(c["productId"] for c in colori)
+            nome, comp, vest = p.get("productName") or "", composizione(p), p.get("fitType") or ""
+            testo = " ".join([nome, vest, p.get("longDescription") or ""])
+            prezzo = ((p.get("price") or {}).get("sales") or {}).get("value")
+            if prezzo is not None and prezzo > a.budget:
+                sc["budget"] += 1; continue
+            if re.search(r"\bslim\b", nome + " " + vest, re.I):
+                sc["slim"] += 1; continue
+            if re.search(r"\bpolo\b", nome, re.I) and re.search(r"maglia|maglieria|lana|cashmere|merino|knit", testo + " " + comp, re.I) \
+                    and not re.search(r"piqu[eé]", testo + " " + comp, re.I):
+                sc["polo"] += 1; continue
+            if escl and escl.search(testo):
+                sc["altro"] += 1; continue
+            nn, certo = fibre_non_naturali(comp)
+            if certo or (nn is not None and nn > a.fibre):
+                sc["fibre"] += 1; continue
+            schede = {p["id"]: p}
+            altri = [c["productId"] for c in colori if c["productId"] not in schede]
+            with ThreadPoolExecutor(4) as ex:
+                schede.update(zip(altri, ex.map(scheda, altri)))
+            chiamate += len(altri)
+            liberi = [c["displayValue"] for c in colori
+                      if any(not a.taglia or taglia_chiesta(t, lista_taglie(a.taglia)) for t in taglie_libere(schede[c["productId"]]))]
+            if not liberi:
+                sc["taglia"] += 1; continue
+            img = ((p.get("imgs") or {}).get("urls") or ["-"])[0]
+            ok.append((prezzo or 0.0, " | ".join(str(x).replace("|", "/").replace("\n", " ").strip() for x in (
+                con_categoria(nome, categoria(p)), f"{prezzo:.2f}" if prezzo is not None else "-", ", ".join(liberi), comp[:160] or "da verificare",
+                ", ".join(f"{t} " + ("disponibile" if any(t in set().union(*map(parti_taglia, taglie_libere(schede[c["productId"]]))) for c in colori) else "non disponibile")
+                          for t in lista_taglie(a.taglia)) if a.taglia else "-", vest or "-", url_di(p), img))))
+    except Exception as e:  # 403/429 compresi: ci si ferma qui, i capi gia' letti restano
+        errore = str(e)
+    stop = "errore" if errore else "K" if len(ok) >= a.limite else "schede" if a.max_schede and letti >= a.max_schede else "finiti"
+    return chiudi("ovs", "ProductApi", ok, [], sc, chiamate, letti, len(a.query), stop, errore, a.contatori)
 
 
 def autotest():
@@ -149,6 +141,22 @@ def autotest():
     assert fibre_non_naturali("52% poliestere 36% acrilica 10% lana 2% elastan")[0] == 90
     assert categoria({"primaryCategoryUrl": "/it/it/c/uomo/abbigliamento/pantaloni/pantaloni-chino/"}) == "pantaloni > pantaloni chino"
     assert categoria({}) == ""
+    # un errore a meta': i capi gia' letti restano
+    global search, scheda
+    veri = search, scheda
+
+    def finta(pid):
+        if pid == "2":
+            raise OSError("timed out")
+        return {"id": pid, "productName": "Maglione", "careLabelCompo": "100% lana", "price": {"sales": {"value": 20}},
+                "variationAttributes": [{"attributeId": "size", "values": [{"displayValue": "L", "selectable": True}]}]}
+    search, scheda, out = lambda q, l: ["1", "2"], finta, io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            esito = cerca(argparse.Namespace(query=["m"], taglia="", budget=1e9, escludi="", fibre=20, limite=20, max_schede=0, contatori=""))
+    finally:
+        search, scheda = veri
+    assert esito == 2 and "Maglione | 20.00" in out.getvalue() and "ESITO: errore, 1 risultati" in out.getvalue(), out.getvalue()
     # il limite vale sulla stoffa esterna: fodera e imbottitura non contano, prima o dopo che siano scritte
     assert fibre_non_naturali("ESTERNO: 100% COTONE - FODERA: 100% POLIESTERE - IMBOTTITURA: 100% POLIESTERE - SPALMATURA: 100% POLIURETANO") == (0, False)
     assert fibre_non_naturali("Fodera: 100% poliestere, Esterno: 90% lana, 10% poliammide") == (10, False)
@@ -176,7 +184,7 @@ if __name__ == "__main__":
     a = ap.parse_args()
     try:
         if a.cmd == "cerca":
-            cerca(a)
+            sys.exit(cerca(a))
         elif a.cmd == "autotest":
             autotest()
         else:
