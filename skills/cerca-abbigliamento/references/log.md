@@ -1,6 +1,6 @@
 # Log della ricerca
 
-Un solo file `.md` per ricerca, scritto da `scripts/log-ricerca.py` (il modello non scrive il log a mano). Si crea solo se l'utente ha risposto sì alla domanda del passo 2 di SKILL.md, valida per quella ricerca soltanto: nessuna preferenza salvata.
+Un solo file `.md` per ricerca, scritto da `scripts/log-ricerca.py` (il modello non scrive il log a mano). Resta in `2.LogFileRicerche` solo se l'utente ha risposto sì alla domanda del passo 2 di SKILL.md (con il no va nella cartella contatori, con `--dest`, solo per caricare Notion); vale per quella ricerca soltanto: nessuna preferenza salvata.
 
 ## Come si lancia (passo 8)
 Un solo comando Bash, dopo aver consegnato i risultati:

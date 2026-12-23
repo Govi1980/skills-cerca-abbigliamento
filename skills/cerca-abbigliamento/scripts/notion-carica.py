@@ -4,7 +4,7 @@ Legge il log .md scritto da log-ricerca.py e, se presenti nella cartella dei con
 (link, foto, composizione, prezzo dei capi). Solo libreria standard.
 
 Uso:
-  notion-carica.py --log FILE.md [--contatori CARTELLA] [--budget EURO] [--voto N] [--dry-run] [--forza]
+  notion-carica.py --log FILE.md [--contatori CARTELLA] [--budget EURO] [--voto N] [--senza-log] [--dry-run] [--forza]
   notion-carica.py autotest
 
 Token: variabile d'ambiente NOTION_TOKEN (integrazione Notion con accesso ai database), oppure il file
@@ -25,7 +25,7 @@ Gli scarti dei filtri restano solo un conteggio. La relazione col Guardaroba si 
 corrisponde a una riga del database Guardaroba. Nessun dato del guardaroba viene salvato nel repo.
 Una ricerca gia' caricata (stesso titolo) non si ricarica, salvo --forza.
 Uscita: 0 ok o saltato; 1 errore di rete o di Notion."""
-import argparse, io, json, os, re, shutil, sys, time, unicodedata, uuid
+import argparse, contextlib, io, json, os, re, shutil, sys, time, unicodedata, uuid
 import urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -561,8 +561,12 @@ def esegui(a, rete=None):
     nome_file = os.path.basename(a.log)
     percorso = os.path.abspath(os.path.expanduser(a.log))
     p_ric = proprieta_ricerca(r, a, nome_file)
-    p_ric["Note"] = P_TESTO(p_ric["Note"]["rich_text"][0]["text"]["content"] + f" Percorso log: {percorso}")
-    p_ric["Link log OneDrive"] = P_URL(a.link_log or "file://" + urllib.request.pathname2url(percorso))
+    nota = p_ric["Note"]["rich_text"][0]["text"]["content"]
+    if a.senza_log:  # log temporaneo, solo per caricare: l'utente non lo ha voluto
+        p_ric["Note"] = P_TESTO(nota.replace(f"Log: {nome_file}", "Log: non richiesto."))
+    else:
+        p_ric["Note"] = P_TESTO(nota + f" Percorso log: {percorso}")
+        p_ric["Link log OneDrive"] = P_URL(a.link_log or "file://" + urllib.request.pathname2url(percorso))
     if a.dry_run:
         print("Notion DRY-RUN: nessuna chiamata di rete.")
         print("RICERCA", json.dumps(p_ric, ensure_ascii=False))
@@ -713,7 +717,7 @@ def autotest():
         assert carica_foto(fin0, {"immagine": "https://z/blocco.jpg"}, "x")[:2] == (None, None)
     finally:
         globals()["scarica"] = orig
-    a2 = argparse.Namespace(log=f, contatori=None, budget=None, voto=None, dry_run=False, forza=False, link_log=None)
+    a2 = argparse.Namespace(log=f, contatori=None, budget=None, voto=None, dry_run=False, forza=False, link_log=None, senza_log=False)
     os.environ["NOTION_TOKEN"] = "finto"
     fin = Finta()
     assert esegui(a2, fin) == 0
@@ -740,6 +744,11 @@ def autotest():
     del os.environ["NOTION_TOKEN"]
     # dry-run: nessuna rete
     a2.dry_run = True
+    a2.senza_log = True
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        assert esegui(a2) == 0
+    assert "Log: non richiesto." in out.getvalue() and "Link log OneDrive" not in out.getvalue() and f not in out.getvalue()
+    a2.senza_log = False
     assert esegui(a2, None) == 0
     print("autotest ok")
 
@@ -754,6 +763,7 @@ def main():
     ap.add_argument("--budget", type=float, help="budget in euro (valore dell'utente: va solo nel suo Notion)")
     ap.add_argument("--voto", type=float, help="voto della ricerca, se l'utente lo ha dato")
     ap.add_argument("--link-log", help="URL del log (https) se esiste; altrimenti si usa il percorso del file")
+    ap.add_argument("--senza-log", action="store_true", help="l'utente non ha voluto il log: su Notion niente percorso ne' link")
     ap.add_argument("--dry-run", action="store_true", help="mostra cosa scriverebbe, senza rete e senza token")
     ap.add_argument("--forza", action="store_true", help="ricarica anche se la ricerca e' gia' su Notion")
     return esegui(ap.parse_args())
