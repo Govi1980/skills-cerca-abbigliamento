@@ -25,15 +25,15 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 RADICE_ONEDRIVE = "7.Claude/3.GuardaRoba"
-NEGOZI = {"spadaroma": "Spada Roma", "danjohn": "Dan John", "doppelganger": "Doppelganger", "decathlon": "Decathlon",
+NEGOZI = {"spadaroma": "Spada Roma", "danjohn": "Dan John", "jackjones": "Jack & Jones", "doppelganger": "Doppelganger", "decathlon": "Decathlon",
           "zalando": "Zalando", "amazon": "Amazon", "vinted": "Vinted", "zara": "Zara", "ovs": "OVS"}
-SCRIPT = re.compile(r"\b(spadaroma|ovs|vinted|zalando|danjohn|amazon|doppelganger)\.py\b")
+SCRIPT = re.compile(r"\b(spadaroma|ovs|vinted|zalando|danjohn|jackjones|amazon|doppelganger)\.py\b")
 RIDOTTI = (re.compile(r"(--(?:taglia|budget)[ =])\S+"), re.compile(r"\b((?:price_to|price_from|size_ids?(?:\[\])?|size|taglia|budget)=)[^&\s\"']+"))
 CHIAVI_PARAM = ("capo", "genere", "negozi", "colori", "esclusioni", "specifiche", "priorita", "principi", "output", "log", "taglia", "budget", "budget_euro", "apify")
 # Tariffe INDICATIVE per il costo in euro del log (stime, non fatture): si cambiano con --usd-eur e --eur-credito.
 USD_EUR = 0.85
 EUR_CREDITO = 0.0045
-DOMINI = (("spadaroma", r"spadaroma"), ("danjohn", r"danjohn"), ("doppelganger", r"doppelganger"), ("decathlon", r"decathlon"),
+DOMINI = (("spadaroma", r"spadaroma"), ("danjohn", r"danjohn"), ("jackjones", r"jackjones"), ("doppelganger", r"doppelganger"), ("decathlon", r"decathlon"),
           ("zalando", r"zalando"), ("amazon", r"amazon\."), ("vinted", r"vinted"), ("zara", r"zara\.com"), ("ovs", r"ovs\.it"))
 CREDITI_FIRECRAWL = {"firecrawl_scrape": 1, "firecrawl_search": 2, "firecrawl_map": 1, "firecrawl_crawl": 1}
 
@@ -154,7 +154,7 @@ def analizza(path, da):
                         ris[b.get("tool_use_id")] = b
     except OSError:
         pass
-    neg = next((k for k, rx in (("spadaroma", r"spada\s*roma"), ("danjohn", r"dan\s*john"), ("doppelganger", r"doppelganger"),
+    neg = next((k for k, rx in (("spadaroma", r"spada\s*roma"), ("danjohn", r"dan\s*john"), ("jackjones", r"jack\s*(?:&|e|and)?\s*jones"), ("doppelganger", r"doppelganger"),
                                 ("decathlon", r"decathlon"), ("zalando", r"zalando"), ("amazon", r"amazon"),
                                 ("vinted", r"vinted"), ("zara", r"\bzara\b"), ("ovs", r"\bovs\b")) if re.search(rx, primo)), "-")
     righe = []

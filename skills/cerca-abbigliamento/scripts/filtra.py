@@ -5,7 +5,7 @@ Solo libreria standard, nessuna rete.
 
 Uso:
   filtra.py <cartella> --budget 100 --taglia L --taglia XL [--tipo REGEX] [--escludi REGEX] [--colori 'beige,tortora,...']
-        [--fibre 20] [--negozi 'Zara,Spada Roma,Dan John'] [--profilo maglione] [--sintetico-ignoto tieni|scarta]
+        [--fibre 20] [--negozi 'Zara,Spada Roma,Dan John,Jack & Jones'] [--profilo maglione] [--sintetico-ignoto tieni|scarta]
         [--out candidati.json] [--contatori CARTELLA] [--tutti]
   filtra.py verifica <cartella> [--voti voti.jsonl]
   filtra.py prossime <cartella> --negozio zalando [--colori 'beige,tortora,...'] [--quanti 10] [--target 20]
@@ -45,7 +45,7 @@ NON_NAT = re.compile(r"poliest|polyest|acril|acryl|poliammid|poliamid|polyamid|n
 SCARTI = ("slim", "fibre", "polo", "taglia", "budget", "colore", "altro")
 CAT = re.compile(r"\s*\[cat: ([^\]]*)\]")  # categoria messa dagli script in coda al titolo
 PREFIX = {"doppelganger": "DP", "spadaroma": "SP", "ovs": "OV", "zara": "ZA", "zalando": "ZL", "vinted": "VI",
-          "decathlon": "DE", "amazon": "AM", "danjohn": "DJ"}
+          "decathlon": "DE", "amazon": "AM", "danjohn": "DJ", "jackjones": "JJ"}
 VINTED_OK = ("nuovo con cartellino", "nuovo senza cartellino", "ottimo", "ottime")
 
 # Profilo maglione: tipo giusto e capi che non lo sono (la lingua e' quella dei titoli dei negozi).

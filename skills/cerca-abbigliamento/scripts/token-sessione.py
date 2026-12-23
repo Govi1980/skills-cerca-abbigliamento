@@ -13,7 +13,7 @@ import argparse, json, os, re
 from datetime import datetime
 from pathlib import Path
 
-NEGOZI = [("spadaroma", r"spada\s*roma"), ("danjohn", r"dan\s*john"), ("doppelganger", r"doppelganger"),
+NEGOZI = [("spadaroma", r"spada\s*roma"), ("danjohn", r"dan\s*john"), ("jackjones", r"jack\s*(?:&|e|and)?\s*jones"), ("doppelganger", r"doppelganger"),
           ("decathlon", r"decathlon"), ("zalando", r"zalando"), ("amazon", r"amazon"),
           ("vinted", r"vinted"), ("zara", r"\bzara\b"), ("ovs", r"\bovs\b")]
 # USD per milione di token: input, cache scritta 5 minuti, cache scritta 1 ora, cache letta, output.
