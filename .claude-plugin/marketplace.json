@@ -1,6 +1,6 @@
 {
   "name": "govi1980-negozi",
-  "description": "Skill per cercare abbigliamento sui negozi online (Amazon, Dan John, Decathlon, Doppelganger, OVS, Spada Roma, Vinted, Zalando, Zara).",
+  "description": "Skill per cercare abbigliamento sui negozi online (Amazon, Dan John, Decathlon, Doppelganger, Jack & Jones, OVS, Spada Roma, Vinted, Zalando, Zara).",
   "owner": { "name": "Govi1980", "url": "https://github.com/Govi1980" },
   "plugins": [
     {

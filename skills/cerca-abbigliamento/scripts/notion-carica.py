@@ -34,7 +34,7 @@ DB_CAPI = "43c00d03-99d7-815a-bbeb-e0e91636804d"
 DB_GUARDAROBA = "43c00d03-99d7-811e-b377-f9193a5557bb"
 VERSIONE_API = "2022-06-28"
 FILE_TOKEN = "~/.config/cerca-abbigliamento/notion-token"
-NEGOZI = ["Zara", "Zalando", "OVS", "Decathlon", "Amazon", "Vinted", "Dan John", "Spada Roma", "Doppelganger"]
+NEGOZI = ["Zara", "Zalando", "OVS", "Decathlon", "Amazon", "Vinted", "Dan John", "Jack & Jones", "Spada Roma", "Doppelganger"]
 MOTIVI = ("slim", "fibre", "polo", "taglia", "budget", "colore", "altro")
 TIPOLOGIE = ["Maglione", "Cardigan", "Cardigan a V", "Serafino", "Trecce", "Coste", "Camicia", "Polo", "T-shirt", "Pantalone", "Jeans", "Giacca", "Altro"]
 

@@ -2,7 +2,7 @@
 
 Istruzioni per i sub-agenti della skill `cerca-abbigliamento`. Il principale le legge solo se `output` è `grezzo` e `cartella` è presente, e le copia nel prompt di ogni sub-agente.
 
-Ogni sub-agente scrive i suoi candidati in `<cartella>/<negozio>.jsonl` e NON li restituisce in chat. Nome file: negozio in minuscolo, senza spazi (`doppelganger`, `spadaroma`, `danjohn`, `ovs`, `zara`, `zalando`, `vinted`, `decathlon`, `amazon`).
+Ogni sub-agente scrive i suoi candidati in `<cartella>/<negozio>.jsonl` e NON li restituisce in chat. Nome file: negozio in minuscolo, senza spazi (`doppelganger`, `spadaroma`, `danjohn`, `jackjones`, `ovs`, `zara`, `zalando`, `vinted`, `decathlon`, `amazon`).
 Una riga JSON per candidato, con queste chiavi:
 - `negozio` (nome visibile), `titolo`, `prezzo` (numero, senza €), `colore`, `composizione`, `vestibilita`, `link`;
 - `categoria`: quella che il negozio dichiara nella scheda o nelle briciole (es. "Pantaloni > Chino"), non dedotta dal titolo; "-" se manca;
