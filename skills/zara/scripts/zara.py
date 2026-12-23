@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Zara Italia: filtra i prodotti gia' scaricati con l'Actor Apify scrapewise/zara-scraper. Solo libreria standard, nessuna rete, nessun token.
 Uso:
-  zara.py apify --file <dataset.json> [--taglia L] [--budget 100] [--tipo REGEX] [--escludi REGEX] [--fibre 20] [--limite 20] [--costo USD] [--contatori CARTELLA]
+  zara.py apify --file <dataset.json> [--taglia L] [--budget 100] [--tipo REGEX] [--escludi REGEX] [--fibre 20] [--limite 20] [--costo USD] [--durata SECONDI] [--contatori CARTELLA]
 Stampa righe `titolo | prezzo | colore | composizione | taglia | vestibilita | link | immagine | collo | venditore | voto | recensioni`
 (stesso formato di amazon.py), una riga INCOMPLETI se mancano dati e una riga ESITO. Le taglie hanno lo stato reale (in_stock, low_on_stock = disponibile;
 out_of_stock, coming_soon = non disponibile). Stesse regole degli altri script: slim, polo in maglia, fibre, budget, taglia, esclusioni.
@@ -78,7 +78,7 @@ def cerca(a):
         errore, stop = str(e), "errore"
     costo = a.costo if a.costo is not None else round(0.005 + len(dati) * 0.001, 4)
     via = f"Apify scrapewise/zara-scraper ({'costo' if a.costo is not None else 'stima'} {costo} USD, {len(dati)} prodotti-colore)"
-    return chiudi("zara", via, ok, incompleti, sc, 1, letti, 1, stop, errore, a.contatori)
+    return chiudi("zara", via, ok, incompleti, sc, 1, letti, 1, stop, errore, a.contatori, durata=a.durata if a.durata is not None else "-")
 
 
 def argomenti():
@@ -89,6 +89,7 @@ def argomenti():
     c.add_argument("--taglia", default=""); c.add_argument("--budget", type=float, default=1e9)
     c.add_argument("--tipo", default=""); c.add_argument("--escludi", default=""); c.add_argument("--fibre", type=int, default=20)
     c.add_argument("--limite", type=int, default=20); c.add_argument("--costo", type=float, default=None); c.add_argument("--contatori", default="")
+    c.add_argument("--durata", type=int, default=None)  # secondi della chiamata Apify fatta dal principale; assente = "-" (non misurato)
     sub.add_parser("autotest")
     return ap.parse_args()
 
