@@ -24,6 +24,7 @@ def api(metodo, via, q=None, body=None):
 giri = [("zara", "9nhWXw7UPci4YzHiy", 0.10, {"searchQueries": [t], "country": "it", "language": "it", "section": SEZIONE, "maxItems": 20}) for t in ZARA]
 if AMAZON:
     giri.append(("amazon", "yXsjBfM1dQOkdtlwy", 0.40, {"keywords": AMAZON, "domain": "amazon.it", "maxItems": 20 if len(AMAZON) < 6 else 8, "scrapeDetails": True}))
+AVVIO = time.time()
 corse = []
 for nome, attore, tetto, body in giri:
     d, e = api("POST", f"/acts/{attore}/runs", {"maxTotalChargeUsd": tetto}, body)
@@ -53,7 +54,7 @@ def raccogli(secondi=140):
         json.dump(righe, open(f"/tmp/apify-{nome}.json", "w"))
         with contextlib.redirect_stdout(io.StringIO()):
             u, e = upload_local_file(f"/tmp/apify-{nome}.json")
-        print(nome, stati[nome], len(righe), "righe, costo", round(costo[nome], 4), "USD", (u or {}).get("s3_url") or e)
+        print(nome, stati[nome], len(righe), "righe, costo", round(costo[nome], 4), "USD, durata", int(time.time() - AVVIO), "s", (u or {}).get("s3_url") or e)
 raccogli()
 ```
 
@@ -61,6 +62,6 @@ Se stampa `non finito`, richiama solo `raccogli()`: non rilanciare gli Actor, si
 
 **2. Scarica e filtra sul computer**, con le stesse regole degli altri negozi:
 
-`curl -sL '<url stampato>' -o <cartella>/apify-zara.json` e poi `zara.py apify --file <cartella>/apify-zara.json ... --costo <USD stampati>` (uguale per `amazon.py`). Non stampare i prodotti nel workbench e non filtrarli lì: costerebbe testo e userebbe regole diverse.
+`curl -sL '<url stampato>' -o <cartella>/apify-zara.json` e poi `zara.py apify --file <cartella>/apify-zara.json ... --costo <USD stampati> --durata <secondi stampati>` (uguale per `amazon.py`; senza `--durata` il log scrive `-`, non 0). Non stampare i prodotti nel workbench e non filtrarli lì: costerebbe testo e userebbe regole diverse.
 
 **Zara: un'esecuzione per termine.** `maxItems` di quell'Actor vale per l'intera esecuzione: con più termini insieme il primo può consumare tutto il tetto e gli altri restano vuoti. Per Amazon invece `maxItems` vale per ogni termine, quindi basta un'esecuzione.

@@ -6,7 +6,7 @@ Solo libreria standard, nessuna rete.
 Uso:
   log-ricerca.py --titolo "maglione-blu" --da 2026-12-18T14:30:00Z --contatori CARTELLA \
       [--param capo=maglione] [--param genere=uomo] [--param negozi=Zara,OVS] [--param colori='2 - blu, navy'] \
-      [--param esclusioni=...] [--param specifiche=si|no] [--param taglia=si|no] [--param budget=si|no] \
+      [--param esclusioni=...] [--param specifiche=<testo|no>] [--param budget_euro=<importo>] [--param taglia=si|no] [--param budget=si|no] \
       [--param priorita=...] [--param principi=...] [--param output=tabella|grezzo] [--param apify='<stato>'] [--cartella CARTELLA_JSONL]
       [--risultati N] [--sequenziale] [--dest CARTELLA] [--dir ~/.claude/projects] [--usd-eur 0.85] [--eur-credito 0.0045]
 
@@ -29,7 +29,7 @@ NEGOZI = {"spadaroma": "Spada Roma", "danjohn": "Dan John", "doppelganger": "Dop
           "zalando": "Zalando", "amazon": "Amazon", "vinted": "Vinted", "zara": "Zara", "ovs": "OVS"}
 SCRIPT = re.compile(r"\b(spadaroma|ovs|vinted|zalando|danjohn|amazon|doppelganger)\.py\b")
 RIDOTTI = (re.compile(r"(--(?:taglia|budget)[ =])\S+"), re.compile(r"\b((?:price_to|price_from|size_ids?(?:\[\])?|size|taglia|budget)=)[^&\s\"']+"))
-CHIAVI_PARAM = ("capo", "genere", "negozi", "colori", "esclusioni", "specifiche", "priorita", "principi", "output", "log", "taglia", "budget", "apify")
+CHIAVI_PARAM = ("capo", "genere", "negozi", "colori", "esclusioni", "specifiche", "priorita", "principi", "output", "log", "taglia", "budget", "budget_euro", "apify")
 # Tariffe INDICATIVE per il costo in euro del log (stime, non fatture): si cambiano con --usd-eur e --eur-credito.
 USD_EUR = 0.85
 EUR_CREDITO = 0.0045
@@ -83,6 +83,9 @@ def esito_azione(res):
     for rx in (r"^ERRORE:[^\n]{0,100}", r"^ESITO:[^\n]{0,100}"):  # a inizio riga e senza {}: una riga di traceback con print(f"ERRORE: {e}") non e' un esito
         m = re.search(rx, t, re.M)
         if m and not re.search(r"[{}]", m.group(0)):
+            # una riga ESITO non e' un errore solo perche' lo script esce con 2 o 3 (INCOMPLETI): lo e' se dice errore/FALLITO
+            if m.group(0).startswith("ESITO"):
+                return ridotto(m.group(0), 110), bool(re.match(r"ESITO:\s*(errore|fallit)", m.group(0), re.I))
             return ridotto(m.group(0), 110), err or m.group(0).startswith("ERRORE")
     m = re.search(r"\b(403|429|503|CAPTCHA|captcha)\b", t) if (err or len(t) < 600) else None
     if err:
@@ -248,22 +251,36 @@ def sezione_filtri(cand):
     return L
 
 
-def sezione_voti(voti):
+def sezione_voti(voti, cand=None):
     if voti is None:
         return ["non disponibile: voti.jsonl assente (il principale non ha scritto i voti)"]
     if not voti:
         return ["nessun capo valutato"]
+    cand = (cand or {}).get("candidati", {})
     righe = []
     voce = lambda x, k: "-" if numero(x.get(k)) is None else f"{numero(x[k]):{'g' if k == 'qualita' else '+g'}}"
-    for x in sorted(voti, key=lambda y: -(numero(y.get("base")) or 0) - (numero(y.get("bonus")) or 0) - (numero(y.get("malus")) or 0)):
+
+    def totale(y):
+        t = numero(y.get("totale"))
+        if t is None and numero(y.get("base")) is not None:
+            t = numero(y["base"]) + (numero(y.get("abb")) or 0) + (numero(y.get("bonus")) or 0) + (numero(y.get("malus")) or 0)
+        return t
+    for x in sorted(voti, key=lambda y: -(totale(y) if totale(y) is not None else -99)):
         b, bo, ma = numero(x.get("base")), numero(x.get("bonus")) or 0.0, numero(x.get("malus")) or 0.0
-        tot = f"{b + bo + ma:g}" if b is not None else "-"
+        t = totale(x)
+        tot = f"{t:g}" if t is not None else "-"
         stato = x.get("esito", "-")
         motivo = x.get("motivo_esclusione") if stato in ("escluso", "non_valutato") else x.get("motivo")
-        righe.append(f"| {x.get('id', '-')} | {ridotto(x.get('negozio', '-'), 20)} | {ridotto(x.get('titolo', '-'), 50)} | {voce(x, 'qualita')} | {voce(x, 'abb')} | {voce(x, 'comp')} | {voce(x, 'dop')} | {x.get('base', '-')} | {bo:+g} | {ma:+g} | {tot} | {stato} | {ridotto(motivo or '-', 120)} |")
-    return [tab(["id", "negozio", "titolo", "qualità", "abbinamento", "complementarietà", "doppione", "voto base", "bonus", "malus", "totale", "esito",
-                 "motivo (bonus/malus o esclusione)"], righe),
-            "", "voto base = qualità + abbinamento + complementarietà + doppione; totale = voto base + bonus + malus, senza tetto a 10"]
+        c = cand.get(x.get("id"), {})
+        prezzo = c.get("prezzo_num") if c.get("prezzo_num") is not None else c.get("prezzo")
+        prezzo = "-" if prezzo in (None, "") else f"{prezzo:g} €" if isinstance(prezzo, (int, float)) else ridotto(str(prezzo), 12)
+        nomi = ridotto(", ".join(x.get("abbina_a") or []) or "-", 70) if (numero(x.get("abb")) or 0) > 0 else "-"
+        righe.append(f"| {x.get('id', '-')} | {ridotto(x.get('negozio', '-'), 20)} | {ridotto(x.get('titolo', '-'), 50)} | {prezzo} | {ridotto(x.get('tipologia') or '-', 20)} | "
+                     f"{voce(x, 'qualita')} | {voce(x, 'comp')} | {voce(x, 'dop')} | {x.get('base', '-')} | {voce(x, 'abb')} | {nomi} | {bo:+g} | {ma:+g} | {tot} | {stato} | {ridotto(motivo or '-', 120)} |")
+    return [tab(["id", "negozio", "titolo", "prezzo", "tipologia", "qualità", "complementarietà", "doppione", "voto base", "bonus guardaroba", "capi abbinati",
+                 "gradimento tipologia", "malus", "totale", "esito", "motivo (bonus/malus o esclusione)"], righe),
+            "", "voto base = qualità + complementarietà + doppione; bonus guardaroba = 1 con almeno 2 capi abbinati, altrimenti 0 (fuori dal voto base); "
+            "totale = voto base + bonus guardaroba + gradimento tipologia + malus, senza tetto a 10; soglia 7 sul voto base"]
 
 
 def crediti_firecrawl(voci):
@@ -290,6 +307,7 @@ def sezione_copertura(cand, voti, grezzo):
             return [f"- output grezzo: voti non previsti; idonei del filtro: {len(idonei)}"]
         return [f"- ATTENZIONE: voti.jsonl assente: nessuno dei {len(idonei)} idonei ha un esito"]
     valutati = {x.get("id") for x in voti}
+    non_aperti = {x.get("id") for x in voti if x.get("esito") == "non_valutato"}
     per = {}
     for cid, c in idonei.items():
         d = per.setdefault(c.get("negozio", "-"), [0, 0, []])
@@ -298,9 +316,16 @@ def sezione_copertura(cand, voti, grezzo):
             d[1] += 1
         else:
             d[2].append(cid)
-    righe = [f"| {n} | {d[0]} | {d[1]} | {len(d[2])} | {', '.join(d[2]) or '-'} |" for n, d in sorted(per.items())]
+    na = {}
+    for cid in non_aperti:
+        if cid in idonei:
+            n_ = idonei[cid].get("negozio", "-")
+            na[n_] = na.get(n_, 0) + 1
+    righe = [f"| {n} | {d[0]} | {d[1] - na.get(n, 0)} | {na.get(n, 0)} | {len(d[2])} | {', '.join(d[2]) or '-'} |" for n, d in sorted(per.items())]
     mancanti = sum(len(d[2]) for d in per.values())
-    L = ["", "### Copertura: ogni idoneo ha un esito", tab(["negozio", "idonei", "con esito (voto o scarto)", "SENZA ESITO", "id senza esito"], righe)]
+    L = ["", "### Copertura: ogni idoneo ha un esito", tab(["negozio", "idonei", "con esito (voto o scarto)", "non aperti (scheda non letta)", "SENZA ESITO", "id senza esito"], righe)]
+    if na:
+        L.append("- non aperti = idonei del filtro la cui scheda non è stata letta (esito non_valutato): non sono stati giudicati, non sono un esito di qualità")
     L.append("- " + (f"ATTENZIONE: {mancanti} idonei senza esito (nessun voto, nessuno scarto con motivo): sono spariti dal risultato" if mancanti else "tutti gli idonei hanno un esito"))
     ignoti = sorted(valutati - set(cand["candidati"]) - {None})
     if ignoti:
@@ -347,7 +372,10 @@ def principale(a):
             if k == "taglia":  # le taglie cercate si scrivono (serve a verificare i filtri); "si" = valori non indicati
                 par[k] = "non impostata" if v.lower() in ("no", "-", "") else "impostata (valori non indicati)" if v.lower() == "si" else ridotto(v, 80)
             else:
-                par[k] = "impostata" if k == "budget" and v.lower() not in ("no", "-", "") else ridotto(v, 200) if k != "budget" else "non impostata"
+                if k == "budget_euro":  # il valore del budget compare solo se il chiamante lo passa (decisione 23 dic)
+                    par[k] = ridotto(v, 20) if v.lower() not in ("no", "-", "") else "non impostato"
+                else:
+                    par[k] = "impostata" if k == "budget" and v.lower() not in ("no", "-", "") else ridotto(v, 200) if k != "budget" else "non impostata"
     scelti = [re.sub(r"[^a-z0-9]", "", x.lower()) for x in re.split(r"[,;]", par.get("negozi", "")) if x.strip()]
 
     # --- contatori
@@ -444,7 +472,7 @@ def principale(a):
     cand = next((c_ for c_ in (leggi_json(os.path.join(d_, "candidati.json")) for d_ in cartelle) if c_), None)
     voti = next((v_ for v_ in (leggi_voti(os.path.join(d_, "voti.jsonl")) for d_ in cartelle) if v_ is not None), None)
     L += ["## Filtri per negozio"] + sezione_filtri(cand) + [""]
-    L += ["## Voti"] + sezione_voti(voti) + sezione_copertura(cand, voti, par.get("output") == "grezzo") + [""]
+    L += ["## Voti"] + sezione_voti(voti, cand) + sezione_copertura(cand, voti, par.get("output") == "grezzo") + [""]
 
     # --- controlli per negozio scelto
     ctrl = []
@@ -547,6 +575,9 @@ def autotest():
     assert falso[0].startswith("ok") and not falso[1]  # righe di traceback o di codice non sono esiti
     vero = esito_azione({"content": "altro\nESITO: ok, 25 risultati, via Apify, 1 chiamata"})
     assert vero[0].startswith("ESITO: ok, 25") and not vero[1]
+    # uscita 3 dello script (INCOMPLETI) con ESITO ok: non e' un errore; ESITO errore o FALLITO si'
+    assert not esito_azione({"content": "ESITO: ok, 20 risultati, via Apify", "is_error": True})[1]
+    assert esito_azione({"content": "ESITO: errore, 0 risultati", "is_error": False})[1]
     assert esito_azione({"content": "ERRORE: Dan John: 403"})[1]
     d = Path(tempfile.mkdtemp())
     prog = d / "proj" / "p"
@@ -575,18 +606,18 @@ def autotest():
     a = argparse.Namespace(titolo="maglione-blu", cartella="", usd_eur=USD_EUR, eur_credito=EUR_CREDITO, da="2026-12-18T14:30:00Z", contatori=str(cdir), param=["capo=maglione", "negozi=Dan John,Zara,Amazon", "taglia=L", "budget=90"],
                            risultati=3, sequenziale=False, dest="", dir=str(d / "proj"))
     json.dump({"meta": {"negozi": {"danjohn": {"display": "Dan John", "totale": 7, "scartati": 4, "motivi": {"altro": 4}, "esito": "ok"}}, "avvisi": []},
-               "candidati": {"DJ01": {"negozio": "Dan John", "titolo": "Polo in lana", "scarti": ["polo"]}, "DJ02": {"negozio": "Dan John", "titolo": "Maglione blu", "scarti": []},
+               "candidati": {"DJ01": {"negozio": "Dan John", "titolo": "Polo in lana", "scarti": ["polo"]}, "DJ02": {"negozio": "Dan John", "titolo": "Maglione blu", "prezzo_num": 45.0, "scarti": []},
                           "DJ03": {"negozio": "Dan John", "titolo": "Maglione verde", "scarti": []}}},
               open(cdir / "candidati.json", "w"))
-    (cdir / "voti.jsonl").write_text(json.dumps({"id": "DJ02", "negozio": "Dan John", "titolo": "Maglione blu", "qualita": 8.5, "abb": 0.5, "comp": 0, "dop": -1, "base": 8, "bonus": 1, "motivo": "girocollo +1; doppione di Maglione blu, -1", "esito": "mostrato"}) + "\n"
+    (cdir / "voti.jsonl").write_text(json.dumps({"id": "DJ02", "negozio": "Dan John", "titolo": "Maglione blu", "qualita": 8.5, "abb": 1, "abbina_a": ["Chino beige", "Camicia bianca"], "tipologia": "serafino", "comp": 0, "dop": -1, "base": 7.5, "totale": 9.5, "bonus": 1, "motivo": "girocollo +1; doppione di Maglione blu, -1", "esito": "mostrato"}) + "\n"
                                      + json.dumps({"id": "ZA03", "negozio": "Zara", "titolo": "Maglia", "base": 6, "esito": "escluso", "motivo_esclusione": "voto base sotto 7"}) + "\n")
     a.cartella, a.usd_eur, a.eur_credito = "", USD_EUR, EUR_CREDITO
     testo, _ = principale(a)
-    assert "SENZA ESITO" in testo and "ATTENZIONE: 1 idonei senza esito" in testo and "| Dan John | 2 | 1 | 1 | DJ03 |" in testo
+    assert "SENZA ESITO" in testo and "ATTENZIONE: 1 idonei senza esito" in testo and "| Dan John | 2 | 1 | 0 | 1 | DJ03 |" in testo
     assert "crediti Firecrawl contati dalle trascrizioni: 1" in testo and "## Costi (stima in euro)" in testo and "- Firecrawl: 1 crediti" in testo
     assert "0 / contati 0" in testo and "non misurato" in testo
     assert "## Filtri per negozio" in testo and "| DJ01 | Dan John | Polo in lana | polo |" in testo
-    assert "| DJ02 | Dan John | Maglione blu | 8.5 | +0.5 | +0 | -1 | 8 | +1 | +0 | 9 | mostrato |" in testo and "| ZA03 | Zara | Maglia | - | - | - | - | 6 |" in testo and "voto base sotto 7" in testo
+    assert "| DJ02 | Dan John | Maglione blu | 45 € | serafino | 8.5 | +0 | -1 | 7.5 | +1 | Chino beige, Camicia bianca | +1 | +0 | 9.5 | mostrato |" in testo and "| ZA03 | Zara | Maglia | - | - | - | - | - | 6 |" in testo and "voto base sotto 7" in testo
     # costo dei token: 1 messaggio di sotto-agente con tariffa nota, gli altri con modello sconosciuto
     assert "- Token Claude: 0.00 USD" in testo and "(minimo: tariffa sconosciuta per claude-x)" in testo and "- TOTALE CON TOKEN: 0.00 €" in testo
     tk = carica("token-sessione")

@@ -2,7 +2,7 @@
 """Cerca prodotti su amazon.it leggendo le pagine pubbliche, senza login. Solo libreria standard.
 Uso:
   amazon.py product <ASIN o URL /dp/>
-  amazon.py apify --file <dataset.json> [--taglia L] [--budget 100] [--tipo REGEX] [--escludi REGEX] [--limite 20] [--costo USD] [--contatori CARTELLA]
+  amazon.py apify --file <dataset.json> [--taglia L] [--budget 100] [--tipo REGEX] [--escludi REGEX] [--limite 20] [--costo USD] [--durata SECONDI] [--contatori CARTELLA]
         (legge i prodotti gia' scaricati con l'Actor Apify alfalfa/amazon-product-scraper; nessuna rete, nessun token)
   amazon.py cerca --query "maglione uomo lana" [--query ...] --taglia L --budget 100 \
         [--tipo REGEX] [--escludi REGEX] [--fibre 20] [--limite 20] [--max-schede 30] [--contatori CARTELLA]
@@ -336,7 +336,7 @@ def da_apify(a):
     if ok:
         print("Prime: non verificato (non e' un requisito, nessuno scarto). Stock per taglia: non fornito da Apify (taglie solo elencate).")
     via = f"Apify alfalfa/amazon-product-scraper ({'costo' if a.costo is not None else 'stima'} {costo} USD, {totale} prodotti, {con_dettagli} con dettagli)"
-    cod = chiudi("amazon", via, ok, incompleti, sc, 1, letti, 1, stop, errore, a.contatori)
+    cod = chiudi("amazon", via, ok, incompleti, sc, 1, letti, 1, stop, errore, a.contatori, durata=a.durata if a.durata is not None else "-")
     return cod
 
 
@@ -347,7 +347,7 @@ def argomenti_apify():
     ap.add_argument("--taglia", default=""); ap.add_argument("--budget", type=float, default=1e9)
     ap.add_argument("--tipo", default=""); ap.add_argument("--escludi", default=""); ap.add_argument("--fibre", type=int, default=20)
     ap.add_argument("--limite", type=int, default=20); ap.add_argument("--costo", type=float, default=None)
-    ap.add_argument("--contatori", default="")
+    ap.add_argument("--contatori", default=""); ap.add_argument("--durata", type=int, default=None)  # secondi della chiamata Apify; assente = "-"
     return ap.parse_args(sys.argv[2:])
 
 

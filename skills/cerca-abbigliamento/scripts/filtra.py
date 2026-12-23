@@ -8,6 +8,7 @@ Uso:
         [--fibre 20] [--negozi 'Zara,Spada Roma,Dan John'] [--profilo maglione] [--sintetico-ignoto tieni|scarta]
         [--out candidati.json] [--contatori CARTELLA] [--tutti]
   filtra.py verifica <cartella> [--voti voti.jsonl]
+  filtra.py prossime <cartella> --negozio zalando [--colori 'beige,tortora,...'] [--quanti 10] [--target 20]
   filtra.py autotest
 
 Input: <cartella>/<negozio>.jsonl (una riga JSON per candidato: negozio, titolo, prezzo, colore, composizione, taglia,
@@ -51,6 +52,9 @@ VINTED_OK = ("nuovo con cartellino", "nuovo senza cartellino", "ottimo", "ottime
 TIPO_MAGLIONE = r"maglion|pullover|\bmaglia\b|cardigan|sweater|knit|\bpull\b|serafino|henley|jumper|dolcevita|lupetto|girocollo"
 FISSE_MAGLIONE = (r"gilet|smanicat|sleeveless|guanti|guanto|felpa|felpe|hoodie|sweatshirt|cappuccio|giacca|giubbott|jacket|blazer|"
                   r"camicia|imbottit|trapunt|padded|scamosciat|sciarpa|cappello|berretto|pantalon|calz")
+
+# Maglione con colletto (polo, camicia): scartato dal titolo, senza conferma (decisione 23 dic)
+COLLETTO_MAGLIONE = r"\bcollar(ed)?\b|\bcolletto\b"
 
 KNIT = r"maglia|maglieria|lana|cashmere|merino|knit|pullover|maglion|sweater|cardigan"
 
@@ -175,6 +179,8 @@ def valuta(r, o):
     elif o.fisse and re.search(o.fisse, norm(titolo + " " + vest + " " + extra), re.I):
         m = re.search(o.fisse, norm(titolo + " " + vest + " " + extra), re.I)
         scarta("altro", f"esclusione fissa ({m.group(0)})")
+    elif o.fisse and re.search(COLLETTO_MAGLIONE, norm(titolo), re.I):
+        scarta("altro", "colletto nel titolo (collar/colletto)")
     elif o.escludi and re.search(o.escludi, norm(testo + " " + foglia), re.I):
         m = re.search(o.escludi, norm(testo + " " + foglia), re.I)
         scarta("altro", f"esclusione ({m.group(0)})")
@@ -423,13 +429,75 @@ def verifica(argv):
         print(f"NON LETTA: {r.get('id')} | {str(r.get('titolo', ''))[:60]}")
     if nl:
         print(f"LEGGI {len(nl)} schede (Firecrawl, circa 1 credito l'una) e rivota, oppure scrivi esito \"non_valutato\" senza voto: un capo non letto non si scarta con un voto che sembra un giudizio")
-    mostrati = sorted((r for r in righe if r.get("esito") == "mostrato" and "totale" in r), key=lambda r: -r["totale"])
-    if mostrati:
-        print("\nVOTI CALCOLATI: id | qualita | abb | comp | dop | base | bonus | totale")
-        for r in mostrati:
-            print(" | ".join([str(r.get("id"))] + [f"{_num(r.get(k)):g}" for k in ("qualita", "abb", "comp", "dop", "base", "bonus", "totale")])
-                  + (" | sotto soglia" if r["base"] < 7 else ""))
+    print_ordine(righe, cand)
     return 1 if senza or inc or nl else 0
+
+
+def prossime(argv):
+    """Schede da aprire per un negozio che mostra solo l'elenco (Zalando): tra gli idonei del filtro (tipo, esclusioni, budget,
+    colore gia' applicati) quelli con la scheda ancora da leggere, nell'ordine colore piu' in alto in --colori, poi prezzo piu'
+    basso. Si ferma quando il negozio ha --target idonei con composizione verificata. I restanti sono `non aperti`."""
+    ap = argparse.ArgumentParser(prog="filtra.py prossime")
+    ap.add_argument("cartella")
+    ap.add_argument("--negozio", required=True)
+    ap.add_argument("--colori", default="")
+    ap.add_argument("--quanti", type=int, default=10)
+    ap.add_argument("--target", type=int, default=20)
+    o = ap.parse_args(argv)
+    try:
+        cand = json.load(open(os.path.join(o.cartella, "candidati.json"), encoding="utf-8"))["candidati"]
+    except (OSError, ValueError, KeyError):
+        print("ERRORE: candidati.json assente o non valido: lancia prima filtra.py")
+        return 2
+    pal = [norm(c).strip() for c in re.split(r"[,;]", o.colori) if c.strip()]
+    sg = slug(o.negozio)
+    idonei = [c for c in cand.values() if not c["scarti"] and slug(c.get("negozio")) == sg]
+    lette = [c for c in idonei if c["composizione_stato"] == "verificata"]
+    da_aprire = [c for c in idonei if c["composizione_stato"] != "verificata"]
+
+    def chiave(c):
+        col = norm(c.get("colore", "") + " " + str(c.get("titolo", "")))
+        rango = next((i for i, x in enumerate(pal) if x in col), len(pal))
+        return (rango, c.get("prezzo_num") if c.get("prezzo_num") is not None else 1e9)
+    da_aprire.sort(key=chiave)
+    print(f"{o.negozio}: {len(idonei)} idonei, {len(lette)} con scheda letta (composizione verificata), {len(da_aprire)} da aprire")
+    if len(lette) >= o.target:
+        print(f"STOP: {len(lette)} idonei con scheda letta (target {o.target}). NON APERTI: {len(da_aprire)}: scrivi esito non_valutato, motivo \"non aperto: oltre i {len(lette)} migliori per colore e prezzo\"")
+        return 0
+    if not da_aprire:
+        print("STOP: nessuna scheda da aprire. NON APERTI: 0")
+        return 0
+    for c in da_aprire[:o.quanti]:
+        print(f"APRI {c['id']} | {str(c.get('titolo', ''))[:60]} | {c.get('colore', '-')} | {c.get('prezzo', '-')} | {c.get('link', '-')}")
+    resto = len(da_aprire) - min(len(da_aprire), o.quanti)
+    print(f"Dopo aver aggiornato le righe in <negozio>.jsonl (stesso ordine) rilancia filtra.py e prossime. Restano {resto} dopo questo gruppo.")
+    return 0
+
+
+def taglia_non_verificata(c):
+    """Capo idoneo con nessuna taglia richiesta verificata disponibile: va in coda, segnato, mai scartato."""
+    tg = (c or {}).get("taglie") or {}
+    return bool(tg) and not any(v == "disponibile" for v in tg.values())
+
+
+def ordina_mostrati(righe, cand):
+    """Ordine di consegna: prima i capi con taglia verificata, poi per tipologia (bonus di gradimento decrescente), poi per totale.
+    I capi con taglia non verificata stanno in coda, anche se il voto e' alto."""
+    mostrati = [r for r in righe if r.get("esito") == "mostrato" and "totale" in r]
+    return sorted(mostrati, key=lambda r: (taglia_non_verificata(cand.get(r.get("id"))), -_num(r.get("bonus")), -r["totale"]))
+
+
+def print_ordine(righe, cand):
+    mostrati = ordina_mostrati(righe, cand)
+    if not mostrati:
+        return
+    print("\nVOTI CALCOLATI, nell'ordine di consegna: id | tipologia | qualita | comp | dop | base | bonus guardaroba (capi) | gradimento | totale")
+    for r in mostrati:
+        nomi = ", ".join(r.get("abbina_a") or []) if r.get("abb") else "-"
+        coda = " | TAGLIA NON VERIFICATA: in coda" if taglia_non_verificata(cand.get(r.get("id"))) else ""
+        print(" | ".join([str(r.get("id")), str(r.get("tipologia") or "-")] + [f"{_num(r.get(k)):g}" for k in ("qualita", "comp", "dop", "base")]
+                         + [f"{_num(r.get('abb')):g} ({nomi})"] + [f"{_num(r.get(k)):g}" for k in ("bonus", "totale")])
+              + (" | sotto soglia" if r["base"] < 7 else "") + coda)
 
 
 def non_lette(righe):
@@ -444,22 +512,26 @@ def _num(x):
         return 0.0
 
 
+MIN_ABBINATI = 2  # capi del guardaroba con cui deve abbinarsi per il bonus guardaroba (+1)
+
+
 def calcola_voto(r):
-    """Il modello scrive qualita (0-10), abb e i fatti (abbina_a, simile_a, presente); i conti li fa solo questa funzione.
-    Doppione: -1. Simile ma non doppione: comp del modello, almeno -0,5. Nessun tetto a 10. Riga senza qualita: non toccata."""
+    """Il modello scrive qualita (0-10) e i fatti (abbina_a, simile_a, presente); i conti li fa solo questa funzione.
+    Bonus guardaroba abb: 1 se abbina_a ha almeno 2 capi, altrimenti 0; non entra nel voto base. Doppione: -1. Simile ma non doppione: comp del modello, almeno -0,5. Nessun tetto a 10. Riga senza qualita: non toccata."""
     if r.get("qualita") is None:
         return
     doppione, comp = r.get("presente") is True, _num(r.get("comp"))
-    r["abb"] = min(1.0, max(0.0, _num(r.get("abb"))))
+    # bonus guardaroba: 0 o 1, solo con almeno 2 capi abbinati; fuori dal voto base (nessun doppio conteggio)
+    r["abb"] = 1 if len(r.get("abbina_a") or []) >= MIN_ABBINATI else 0
     r["dop"] = -1 if doppione else 0
     r["comp"] = 0 if doppione or not r.get("simile_a") else max(-1.0, min(-0.5, comp))
-    r["base"] = round(_num(r["qualita"]) + r["abb"] + r["comp"] + r["dop"], 2)
-    r["totale"] = round(r["base"] + _num(r.get("bonus")), 2)
+    r["base"] = round(_num(r["qualita"]) + r["comp"] + r["dop"], 2)
+    r["totale"] = round(r["base"] + r["abb"] + _num(r.get("bonus")), 2)
 
 
 def incoerenze_guardaroba(righe):
     """Controlli su voti.jsonl per abbinamento, doppione e complementarieta' (ogni tipo di capo).
-    abb (0..1), comp (0..-1) e dop (-1) sono nel voto base."""
+    comp (0..-1) e dop (-1) sono nel voto base; abb (0 o 1, da abbina_a) e' un bonus separato."""
     out = []
     for r in righe:
         if r.get("qualita") is None and (r.get("esito") == "mostrato" or r.get("base") is not None):
@@ -477,10 +549,8 @@ def incoerenze_guardaroba(righe):
             and not (base < 7 and re.search(r"sotto (la )?(soglia|7)", mot))
         if r.get("esito") == "escluso" and (per_doppione or (doppione and base >= 7)):
             out.append(f"{rid} escluso per doppione: il doppione resta in gara con -1 nel voto base")
-        if r.get("abbina_a") and abb <= 0:
-            out.append(f"{rid} abbina_a compilato senza abb (abbinamento nel voto base)")
-        if abb > 0 and not r.get("abbina_a"):
-            out.append(f"{rid} abb {abb:g} senza abbina_a: scrivi con quali capi si abbina")
+        if abb > 0 and len(r.get("abbina_a") or []) < MIN_ABBINATI:
+            out.append(f"{rid} abb {abb:g} con meno di {MIN_ABBINATI} capi in abbina_a: il bonus guardaroba vale solo con almeno {MIN_ABBINATI} capi abbinati")
         if r.get("esito") == "escluso" and _num(r.get("base")) >= 7 and re.search(r"sotto (la )?soglia|sotto 7|voto basso", mot):
             out.append(f"{rid} escluso per il voto ma il voto base e' {_num(r['base']):g}: va mostrato, o serve un altro motivo")
     return out
@@ -539,7 +609,7 @@ def autotest():
     assert not ok["scarti"] and ok["senza_sintetiche"]
     assert v(titolo="Guanti in Tessuto Combinato Effetto Teddy", colore="marrone")["scarti"][0][1].startswith("tipo")
     assert v(titolo="STARTER FELPA CON CAPPUCCIO VERDE - Felpa con cappuccio", colore="verde oliva")["scarti"]
-    assert v(titolo="Felix Hardy POLO COLLAR PULLOVER PACK OF 2 - Maglione", composizione="100% cotone")["scarti"][0][0] == "polo"
+    assert v(titolo="Felix Hardy POLO COLLAR PULLOVER PACK OF 2 - Maglione", composizione="100% cotone")["scarti"][0][0] in ("altro", "polo")  # colletto o polo in maglia
     assert v(titolo="Giacca uomo in maglia Punto Milano con tasche a toppa", colore="nut")["scarti"]
     assert v(titolo="Maglia imbottita scamosciata", colore="marrone", composizione="da verificare")["scarti"]
     assert v(titolo="Polo zara verde ecru", colore="verde")["scarti"]
@@ -561,6 +631,10 @@ def autotest():
     assert colore_nel_titolo("Maglione color testa di moro", pal) == "testa di moro" and colore_nel_titolo("Maglia in lino", pal) is None
     assert marrone_generico("brown (marrone)", pal) and not marrone_generico("dark brown/marrone scuro", pal) and not marrone_generico("marrone", ["cammello"])
     assert v(titolo="Gilet in lana")["scarti"]
+    # colletto nel titolo: scartato (23 dic); il "collo" no
+    assert v(titolo="Cardigan con collar in lana")["scarti"][0][1].startswith("colletto")
+    assert v(titolo="Maglione collared in cotone")["scarti"][0][1].startswith("colletto") and v(titolo="Cardigan colletto a camicia")["scarti"]
+    assert not v(titolo="Cardigan scollo a V in lana")["scarti"]
     r = v(titolo="Maglia collo a serafino 100% lana", composizione="100% lana", taglia="XL disponibile")
     assert not r["scarti"] and r["taglie"]["XL"] == "disponibile" and r["taglie"]["L"] == "non verificata"
     # stato Vinted: vinted.py scrive "Ottime" (etichetta del sito), i sub-agenti "Ottimo"
@@ -607,17 +681,18 @@ def autotest():
     open(os.path.join(d3, "voti.jsonl"), "a").write("".join(json.dumps({"id": i}) + "\n" for i in ("VI02", "VI03", "DP02")))
     assert verifica([d3]) == 0
     # guardaroba: coerenza di abbinamento, doppione e complementarieta'
-    assert not incoerenze_guardaroba([dict(id="A", abb=1, dop=-1, comp=0, abbina_a=["x"], simile_a="y", presente=True)])
+    assert not incoerenze_guardaroba([dict(id="A", abb=1, dop=-1, comp=0, abbina_a=["x", "z"], simile_a="y", presente=True)])
     assert not incoerenze_guardaroba([dict(id="A2", comp=-0.5, simile_a="y")])
     assert len(incoerenze_guardaroba([dict(id="B", comp=0, simile_a="Chino cammello")])) == 1
     assert len(incoerenze_guardaroba([dict(id="C", dop=0, presente=True)])) == 1
     assert len(incoerenze_guardaroba([dict(id="D", dop=-1, presente=True, esito="escluso", motivo_esclusione="cammello gia' presente")])) == 1
     assert len(incoerenze_guardaroba([dict(id="E", esito="escluso", motivo_esclusione="Doppione di Chino beige")])) == 1
-    assert len(incoerenze_guardaroba([dict(id="F", abb=0, abbina_a=["Giacca blu"])])) == 1
+    assert not incoerenze_guardaroba([dict(id="F", abb=0, abbina_a=["Giacca blu"])])  # un solo capo: nessun bonus, nessun errore
+    assert len(incoerenze_guardaroba([dict(id="F2", abb=1, abbina_a=["Giacca blu"])])) == 1
     assert not incoerenze_guardaroba([dict(id="G", esito="escluso", motivo_esclusione="taglia esaurita")])
     # i conti li fa lo script: qualita + abb + comp + dop, poi il gradimento, senza tetto a 10
     with open(os.path.join(d3, "voti.jsonl"), "w") as f:
-        for x in (dict(id="VI01", qualita=9.5, abb=1, abbina_a=["Chino"], bonus=1.5, esito="mostrato"),
+        for x in (dict(id="VI01", qualita=9.5, abb=1, abbina_a=["Chino", "Camicia"], bonus=1.5, tipologia="serafino", esito="mostrato"),
                   dict(id="VI02", qualita=8, abb=0.5, abbina_a=["Chino"], simile_a="Cardigan", esito="mostrato"),
                   dict(id="VI03", qualita=8, simile_a="Cardigan", presente=True, comp=-0.5, esito="mostrato"),
                   dict(id="DP01", esito="escluso", motivo_esclusione="taglia esaurita"),
@@ -625,11 +700,33 @@ def autotest():
             f.write(json.dumps(x) + "\n")
     assert verifica([d3]) == 0 and verifica([d3]) == 0  # ripetibile
     x = {r["id"]: r for r in map(json.loads, open(os.path.join(d3, "voti.jsonl")))}
-    assert (x["VI01"]["base"], x["VI01"]["totale"]) == (10.5, 12) and (x["VI02"]["comp"], x["VI02"]["base"]) == (-0.5, 8)
+    assert (x["VI01"]["base"], x["VI01"]["abb"], x["VI01"]["totale"]) == (9.5, 1, 12) and (x["VI02"]["comp"], x["VI02"]["abb"], x["VI02"]["base"], x["VI02"]["totale"]) == (-0.5, 0, 7.5, 7.5)
     assert (x["VI03"]["comp"], x["VI03"]["dop"], x["VI03"]["base"]) == (0, -1, 7) and "base" not in x["DP01"]
     assert len(incoerenze_guardaroba([dict(id="H", base=8, esito="mostrato")])) == 1
     assert len(incoerenze_guardaroba([dict(id="I", qualita=7, base=7, abb=0, esito="escluso", motivo_esclusione="sotto soglia 7")])) == 1
     assert len(incoerenze_guardaroba([dict(id="L", abb=0.5)])) == 1
+    # prossime: schede da aprire in ordine di colore (palette) e prezzo, stop a target idonei letti
+    d5 = tempfile.mkdtemp()
+    with open(os.path.join(d5, "zalando.jsonl"), "w") as f:
+        for t, col, pr, comp in (("Maglione A", "beige", 80, ""), ("Maglione B", "verde", 30, ""), ("Maglione C", "beige", 50, ""),
+                                 ("Maglione D", "verde", 20, "100% lana"), ("Gilet E", "beige", 10, "")):
+            f.write(json.dumps(dict(negozio="Zalando", titolo=t, colore=col, prezzo=pr, composizione=comp, taglia="L", link="u")) + "\n")
+    esegui(opzioni([d5, "--taglia", "L", "--profilo", "maglione", "--colori", "beige,verde"]))
+    import io, contextlib
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        prossime([d5, "--negozio", "Zalando", "--colori", "beige,verde", "--quanti", "2"])
+    righe_p = [x for x in buf.getvalue().splitlines() if x.startswith("APRI")]
+    assert [x.split(" | ")[0] for x in righe_p] == ["APRI ZL03", "APRI ZL01"], righe_p  # beige per primo, a parita' il prezzo piu' basso
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        prossime([d5, "--negozio", "Zalando", "--colori", "beige,verde", "--target", "1"])
+    assert "STOP" in buf.getvalue() and "NON APERTI: 3" in buf.getvalue(), buf.getvalue()
+    # ordine di consegna: taglia verificata prima, poi bonus di gradimento (tipologia), poi totale; taglia non verificata in coda
+    ordine = ordina_mostrati([dict(id="A", esito="mostrato", totale=9, bonus=0), dict(id="B", esito="mostrato", totale=8, bonus=1.5),
+                              dict(id="C", esito="mostrato", totale=11, bonus=1), dict(id="D", esito="mostrato", totale=12, bonus=1.5)],
+                             {"D": {"taglie": {"L": "non verificata"}}, "A": {"taglie": {"L": "disponibile"}}})
+    assert [r["id"] for r in ordine] == ["B", "C", "A", "D"], [r["id"] for r in ordine]
     # doppione sotto soglia: si scarta per la soglia, come ogni capo
     assert not incoerenze_guardaroba([dict(id="DS1", qualita=7, base=6, dop=-1, presente=True, esito="escluso", motivo_esclusione="sotto soglia 7 sul voto base: lino estivo")])
     assert not incoerenze_guardaroba([dict(id="DS2", qualita=7, base="6,5", dop=-1, presente=True, esito="escluso", motivo_esclusione="sotto soglia 7: doppione di Chino beige, -1")])
@@ -662,6 +759,8 @@ if __name__ == "__main__":
         autotest()
     elif sys.argv[1:2] == ["verifica"]:
         sys.exit(verifica(sys.argv[2:]))
+    elif sys.argv[1:2] == ["prossime"]:
+        sys.exit(prossime(sys.argv[2:]))
     else:
         o = opzioni(sys.argv[1:])
         if not os.path.isdir(o.cartella):

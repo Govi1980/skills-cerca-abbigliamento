@@ -145,8 +145,9 @@ def riga(s, url, taglia):
     return " | ".join(str(x).replace("|", "/").replace("\n", " ").strip() for x in campi)
 
 
-def chiudi(negozio, via, ok, incompleti, sc, chiamate, letti, pagine, stop, errore, contatori):
-    """Stampa righe, INCOMPLETI, ERRORE ed ESITO; scrive i contatori; torna il codice di uscita."""
+def chiudi(negozio, via, ok, incompleti, sc, chiamate, letti, pagine, stop, errore, contatori, durata=None):
+    """Stampa righe, INCOMPLETI, ERRORE ed ESITO; scrive i contatori; torna il codice di uscita.
+    durata: secondi del negozio; senza valore si misura dall'avvio del processo. Con Apify il tempo vero e' quello della chiamata fatta dal principale: si passa `-` se ignoto."""
     for _, r in sorted(ok, key=lambda x: x[0]):
         print(r)
     if incompleti:
@@ -161,7 +162,7 @@ def chiudi(negozio, via, ok, incompleti, sc, chiamate, letti, pagine, stop, erro
         contatori = cartella_contatori(contatori)
         coppie = [("esito", stato), ("risultati", len(ok)), ("via", via), ("chiamate", chiamate), ("crediti", 0),
                   ("letti", letti), ("idonei", len(ok))] + list(sc.items()) + [("pagine", pagine), ("stop", stop),
-                  ("errore", (errore or "-").replace("|", "/").replace("\n", " ")), ("ripieghi", "-"), ("letto", 0), ("durata", int(time.time() - T0))]
+                  ("errore", (errore or "-").replace("|", "/").replace("\n", " ")), ("ripieghi", "-"), ("letto", 0), ("durata", int(time.time() - T0) if durata is None else durata)]
         with open(os.path.join(contatori, negozio + ".txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(f"{k}={v}" for k, v in coppie) + "\n")
     return 2 if errore else 3 if incompleti else 0
