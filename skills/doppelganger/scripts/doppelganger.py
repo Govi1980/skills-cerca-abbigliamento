@@ -10,7 +10,7 @@ piu' una riga ESITO con i contatori (il principale lo lancia senza sub-agente). 
 non filtrati: il confronto con la palette lo fa il chiamante. Con --contatori scrive CARTELLA/doppelganger.txt
 nel formato fisso di cerca-abbigliamento/scripts/contatori.py.
 """
-import argparse, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, contextlib, html, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
 T0 = time.time()  # avvio del processo: gli script dei negozi scrivono `durata` (secondi) nei contatori
 
@@ -27,6 +27,8 @@ def cartella_contatori(c):
     os.makedirs(c, exist_ok=True)
     return c
 from concurrent.futures import ThreadPoolExecutor
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "zalando", "scripts"))
 
 BASE = "https://www.doppelganger.it"
 STORE = BASE + "/on/demandware.store/Sites-Doppelganger-Site/it_IT"
@@ -202,9 +204,21 @@ PARTI = re.compile(r"\b(?P<interna>(?:materiale\s+dell\W?\s*)?(?:fodera|lining|i
                    r"materiale|parte\s+\w+|dietro|maniche)\s*:", re.I)
 
 
+RIGENERATE = re.compile(r"\b(?:riciclat[oaie]|recycled|rigenerat[oaie]|vergine)\b", re.I)  # "poliestere riciclato 60%" resta poliestere
+MARCA_POLO = re.compile(r"(?:\bu\.? ?s\.? )?\bpolo (?:ralph lauren|assn\.?|club)", re.I)
+ALTRO_CAPO = re.compile(r"maglion|pullover|cardigan|sweater|jumper|girocollo|dolcevita|lupetto|felpa|camici|pantalon|chino|jeans|giacc|t-?shirt", re.I)
+
+
+def senza_marca_polo(titolo):
+    """Via la marca ("Polo Ralph Lauren", "U.S. Polo Assn.") solo se il titolo nomina anche un altro capo: nel dubbio resta una polo."""
+    resto = MARCA_POLO.sub(" ", titolo)
+    return resto if ALTRO_CAPO.search(resto) else titolo
+
+
 def stoffa_esterna(comp):
     """Testi delle sole parti esterne del capo: via fodera, imbottitura, spalmatura e altre parti, prima o dopo che siano scritte.
     "Cotone (10%), Poliestere (90%)" si legge come "10% Cotone, 90% Poliestere"."""
+    comp = RIGENERATE.sub("", comp or "")
     comp, parti, inizio, interna = re.sub(r"([a-zà-ù][a-zà-ù\-]*)\s*\(\s*(\d{1,3}(?:[.,]\d+)?)\s*%\s*\)", r"\2% \1", comp or "", flags=re.I), [], 0, False
     for m in [*PARTI.finditer(comp), None]:
         pezzo = comp[inizio:m.start() if m else len(comp)]
@@ -241,97 +255,110 @@ def cerca(a):
     """Ricerca completa senza sub-agente: cerca, filtra e legge le schede solo per la taglia richiesta."""
     escl = re.compile(a.escludi, re.I) if a.escludi else None
     sc = dict(slim=0, fibre=0, polo=0, taglia=0, budget=0, colore=0, altro=0)
-    chiamate, trovati = 0, {}
-    for q in a.query:
-        chiamate += 1
-        for r in search(q, 12)["risultati"]:
-            trovati.setdefault(r["pid"], r)
-    ok, letti = [], 0
-    for r in trovati.values():
-        if len(ok) >= a.limite or (a.max_schede and letti >= a.max_schede):
-            break
-        nome = r.get("nome") or ""
-        if not r.get("disponibile"):
-            sc["altro"] += 1; continue
-        if r.get("prezzo_eur") is not None and float(r["prezzo_eur"]) > a.budget:
-            sc["budget"] += 1; continue
-        if re.search(r"\bslim\b", nome, re.I):
-            sc["slim"] += 1; continue
-        if escl and escl.search(nome):
-            sc["altro"] += 1; continue
-        letti += 1; chiamate += 1
-        try:
-            base = variation(r["pid"])
-        except urllib.error.HTTPError as e:
-            if e.code < 500:  # 403/429: ci si ferma
-                raise
-            # scheda rotta sul sito: il capo resta, da verificare, e la ricerca continua
-            ok.append((float(r.get("prezzo_eur") or 0), " | ".join(str(x).replace("|", "/") for x in (
-                nome, f"{float(r['prezzo_eur']):.2f}" if r.get("prezzo_eur") else "-", "-", "da verificare", ", ".join(f"{t} non verificata" for t in lista_taglie(a.taglia)) or "-",
-                "-", r.get("url") or "-", "-"))))
-            continue
-        at = attrs(base)
-        comp, vest = at.get("Composizione") or "", at.get("Vestibilità") or ""
-        tipo = at.get("Tipo") or ""
-        if re.search(r"\bpolo\b", nome, re.I) and re.search(r"maglia|maglieria|lana|cashmere|merino|knit", nome + " " + tipo + " " + comp, re.I) \
-                and not re.search(r"piqu[eé]|jersey", nome + " " + comp, re.I):
-            sc["polo"] += 1; continue
-        if re.search(r"\bslim\b", vest, re.I):
-            sc["slim"] += 1; continue
-        if escl and escl.search(" ".join([nome, tipo, vest, at.get("Dettagli") or ""])):
-            sc["altro"] += 1; continue
-        nn, certo = fibre_non_naturali(comp)
-        if certo or (nn is not None and nn > a.fibre):
-            sc["fibre"] += 1; continue
-        va = {x["id"]: x for x in base.get("variationAttributes", [])}
-        colori = [v["value"] for v in va.get("color", {}).get("values", [])] or [None]
-        taglie = [v["value"] for v in va.get("size", {}).get("values", [])] or [None]
-        if a.taglia:
-            taglie = [t for t in taglie if t and taglia_chiesta(t, lista_taglie(a.taglia))]
-            if not taglie:
-                sc["taglia"] += 1; continue
-
-        def check(job):
-            c, t = job
+    from zalando import chiudi  # qui: zalando importa questo modulo
+    chiamate, trovati, ok, letti, errore = 0, {}, [], 0, None
+    try:
+        for q in a.query:
+            chiamate += 1
+            for r in search(q, 12)["risultati"]:
+                trovati.setdefault(r["pid"], r)
+        for r in trovati.values():
+            if len(ok) >= a.limite or (a.max_schede and letti >= a.max_schede):
+                break
+            nome = r.get("nome") or ""
+            if not r.get("disponibile"):
+                sc["altro"] += 1; continue
+            if r.get("prezzo_eur") is not None and float(r["prezzo_eur"]) > a.budget:
+                sc["budget"] += 1; continue
+            if re.search(r"\bslim\b", nome, re.I):
+                sc["slim"] += 1; continue
+            if escl and escl.search(nome):
+                sc["altro"] += 1; continue
+            letti += 1; chiamate += 1
             try:
-                p = variation(r["pid"], c, t)
-                return (c, t), bool(p.get("available") and p.get("readyToOrder"))
-            except Exception:
-                return (c, t), None
-        with ThreadPoolExecutor(8) as ex:
-            esiti = list(ex.map(check, [(c, t) for c in colori for t in taglie]))
-        chiamate += len(esiti)
-        liberi = sorted({c[0] for c, o in esiti if o and c[0]})
-        if not liberi and not all(o is None for _, o in esiti):
-            sc["taglia"] += 1; continue
-        if not a.taglia:
-            tg = "-"
-        elif liberi:
-            tg = ", ".join(f"{t} " + ("disponibile" if any(o and c[1] == t for c, o in esiti) else "non disponibile") for t in taglie)
-        else:
-            tg = ", ".join(f"{t} non verificata" for t in taglie)
-        prezzo = r.get("prezzo_eur")
-        ok.append((float(prezzo) if prezzo is not None else 0.0,
-                   " | ".join(x.replace("|", "/").replace("\n", " ").strip() for x in (
-                       con_categoria(nome, tipo), f"{float(prezzo):.2f}" if prezzo is not None else "-", ", ".join(liberi) or "-",
-                       comp[:160] or "da verificare", tg, vest or "-", r.get("url") or "-", "-"))))
-    ok.sort(key=lambda x: x[0])
-    for _, riga in ok:
-        print(riga)
-    stato = "ok" if ok else "nessun risultato"
-    stop = "K" if len(ok) >= a.limite else ("schede" if a.max_schede and letti >= a.max_schede else "finiti")
-    print(f"ESITO: {stato}, {len(ok)} risultati, via Salesforce JSON, {chiamate} chiamate, 0 crediti | contatori: letti {letti}, "
-          f"idonei {len(ok)}, scarti slim {sc['slim']} fibre {sc['fibre']} polo {sc['polo']} taglia {sc['taglia']} budget {sc['budget']} "
-          f"colore {sc['colore']} altro {sc['altro']}, pagine {len(a.query)}, stop {stop}")
-    if a.contatori:
-        a.contatori = cartella_contatori(a.contatori)
-        coppie = [("esito", stato), ("risultati", len(ok)), ("via", "Salesforce JSON"), ("chiamate", chiamate), ("crediti", 0),
-                  ("letti", letti), ("idonei", len(ok))] + list(sc.items()) + [("pagine", len(a.query)), ("stop", stop),
-                  ("errore", "-"), ("ripieghi", "-"), ("letto", 0), ("durata", int(time.time() - T0))]
-        tmp = os.path.join(a.contatori, f".doppelganger.{os.getpid()}")
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write("\n".join(f"{k}={v}" for k, v in coppie) + "\n")
-        os.replace(tmp, os.path.join(a.contatori, "doppelganger.txt"))
+                base = variation(r["pid"])
+            except urllib.error.HTTPError as e:
+                if e.code < 500:  # 403/429: ci si ferma
+                    raise
+                # scheda rotta sul sito: il capo resta, da verificare, e la ricerca continua
+                ok.append((float(r.get("prezzo_eur") or 0), " | ".join(str(x).replace("|", "/") for x in (
+                    nome, f"{float(r['prezzo_eur']):.2f}" if r.get("prezzo_eur") else "-", "-", "da verificare", ", ".join(f"{t} non verificata" for t in lista_taglie(a.taglia)) or "-",
+                    "-", r.get("url") or "-", "-"))))
+                continue
+            at = attrs(base)
+            comp, vest = at.get("Composizione") or "", at.get("Vestibilità") or ""
+            tipo = at.get("Tipo") or ""
+            if re.search(r"\bpolo\b", nome, re.I) and re.search(r"maglia|maglieria|lana|cashmere|merino|knit", nome + " " + tipo + " " + comp, re.I) \
+                    and not re.search(r"piqu[eé]|jersey", nome + " " + comp, re.I):
+                sc["polo"] += 1; continue
+            if re.search(r"\bslim\b", vest, re.I):
+                sc["slim"] += 1; continue
+            if escl and escl.search(" ".join([nome, tipo, vest, at.get("Dettagli") or ""])):
+                sc["altro"] += 1; continue
+            nn, certo = fibre_non_naturali(comp)
+            if certo or (nn is not None and nn > a.fibre):
+                sc["fibre"] += 1; continue
+            va = {x["id"]: x for x in base.get("variationAttributes", [])}
+            colori = [v["value"] for v in va.get("color", {}).get("values", [])] or [None]
+            taglie = [v["value"] for v in va.get("size", {}).get("values", [])] or [None]
+            if a.taglia:
+                taglie = [t for t in taglie if t and taglia_chiesta(t, lista_taglie(a.taglia))]
+                if not taglie:
+                    sc["taglia"] += 1; continue
+
+            def check(job):
+                c, t = job
+                try:
+                    p = variation(r["pid"], c, t)
+                    return (c, t), bool(p.get("available") and p.get("readyToOrder"))
+                except Exception:
+                    return (c, t), None
+            with ThreadPoolExecutor(8) as ex:
+                esiti = list(ex.map(check, [(c, t) for c in colori for t in taglie]))
+            chiamate += len(esiti)
+            liberi = sorted({c[0] for c, o in esiti if o and c[0]})
+            if not liberi and not all(o is None for _, o in esiti):
+                sc["taglia"] += 1; continue
+            if not a.taglia:
+                tg = "-"
+            elif liberi:
+                tg = ", ".join(f"{t} " + ("disponibile" if any(o and c[1] == t for c, o in esiti) else "non disponibile") for t in taglie)
+            else:
+                tg = ", ".join(f"{t} non verificata" for t in taglie)
+            prezzo = r.get("prezzo_eur")
+            ok.append((float(prezzo) if prezzo is not None else 0.0,
+                       " | ".join(x.replace("|", "/").replace("\n", " ").strip() for x in (
+                           con_categoria(nome, tipo), f"{float(prezzo):.2f}" if prezzo is not None else "-", ", ".join(liberi) or "-",
+                           comp[:160] or "da verificare", tg, vest or "-", r.get("url") or "-", "-"))))
+    except Exception as e:  # 403/429 compresi: ci si ferma qui, i capi gia' letti restano
+        errore = str(e)
+    stop = "errore" if errore else "K" if len(ok) >= a.limite else "schede" if a.max_schede and letti >= a.max_schede else "finiti"
+    return chiudi("doppelganger", "Salesforce JSON", ok, [], sc, chiamate, letti, len(a.query), stop, errore, a.contatori,
+                  durata=int(time.time() - T0))  # zalando ha un suo T0: qui vale l'avvio di questo script
+
+
+def autotest():
+    """Senza rete."""
+    global search, variation
+    assert senza_marca_polo("Polo Ralph Lauren Maglione").strip() == "Maglione"
+    assert senza_marca_polo("U.S. Polo Assn. Pullover").strip() == "Pullover"
+    assert "Polo" in senza_marca_polo("Polo Ralph Lauren in maglia")  # nel dubbio resta polo
+    assert fibre_non_naturali("Poliestere riciclato 60%, cotone 40%")[0] == 60
+    veri = search, variation
+
+    def finta(pid, color=None, size=None):
+        if pid == "B":
+            raise OSError("timed out")
+        return {"attributes": [], "variationAttributes": [{"id": "color", "values": [{"value": "blu"}]}], "available": True, "readyToOrder": True}
+    search, variation = lambda q, l: {"risultati": [{"pid": x, "nome": "Maglione " + x, "disponibile": True, "prezzo_eur": 20} for x in "AB"]}, finta
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            esito = cerca(argparse.Namespace(query=["m"], taglia="", budget=1e9, escludi="", fibre=20, limite=20, max_schede=0, contatori=""))
+    finally:
+        search, variation = veri
+    assert esito == 2 and "Maglione A | 20.00" in out.getvalue() and "ESITO: errore, 1 risultati" in out.getvalue(), out.getvalue()
+    print("autotest ok")
 
 
 if __name__ == "__main__":
@@ -344,13 +371,12 @@ if __name__ == "__main__":
     c.add_argument("--contatori", default="")
     s = sub.add_parser("search"); s.add_argument("q"); s.add_argument("--limit", type=int, default=12)
     p = sub.add_parser("product"); p.add_argument("ref"); p.add_argument("--color")
+    sub.add_parser("autotest")
     a = ap.parse_args()
+    if a.cmd == "autotest":
+        sys.exit(autotest())
     if a.cmd == "cerca":
-        try:
-            cerca(a)
-        except Exception as e:
-            print(f"ERRORE: {e}"); sys.exit(2)
-        sys.exit(0)
+        sys.exit(cerca(a))
     try:
         res = search(a.q, a.limit) if a.cmd == "search" else product(a.ref, a.color)
     except Exception as e:

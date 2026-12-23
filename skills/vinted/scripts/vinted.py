@@ -11,7 +11,7 @@ Legge una scheda al secondo. Al primo 403/429 o controllo anti-robot si ferma: n
 import argparse, contextlib, io, json, os, re, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import NATURALI, NON_NAT, T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, parti_taglia, senza_w, categoria_da, con_categoria
+from doppelganger import senza_marca_polo, NATURALI, NON_NAT, T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, parti_taglia, senza_w, categoria_da, con_categoria
 
 BASE = "https://www.vinted.it"
 BUONE_CONDIZIONI = ("Nuovo con cartellino", "Nuovo senza cartellino")
@@ -117,7 +117,7 @@ def cerca(a):
                 sc["altro"] += 1; continue
             if re.search(r"\bslim\b", testo, re.I):
                 sc["slim"] += 1; continue
-            if re.search(r"\bpolo\b", nome, re.I) and re.search(r"maglia|maglieria|lana|cashmere|merino|knit", testo + " " + materiale, re.I) \
+            if re.search(r"\bpolo\b", senza_marca_polo(nome), re.I) and re.search(r"maglia|maglieria|lana|cashmere|merino|knit", testo + " " + materiale, re.I) \
                     and not re.search(r"piqu[eé]", testo, re.I):
                 sc["polo"] += 1; continue
             percentuali = percentuali_fibre(s["descrizione"])

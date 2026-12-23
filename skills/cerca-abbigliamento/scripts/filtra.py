@@ -16,7 +16,7 @@ vestibilita, link, stato, immagine, misure, categoria) e, se presenti, <cartella
 Un negozio che ha girato ma non ha candidati scrive comunque un .jsonl vuoto (o i contatori): file assente = FALLITO.
 
 Controlli, in questo ordine (il primo che scatta e' il motivo dello scarto):
-  tipo (regex sul titolo, sulle parole del link o sulla categoria del negozio), esclusioni fisse del profilo + --escludi (su titolo, vestibilita, misure, ultima voce della categoria), budget, slim,
+  tipo (regex sul titolo, sulle parole del link o sulla categoria del negozio), esclusioni fisse del profilo (solo titolo) + --escludi (su titolo, vestibilita, misure, ultima voce della categoria), budget, slim,
   polo in maglia, fibre non naturali oltre la soglia (acrilico/acrilica compresi), palette dei colori,
   taglia (scarto solo se TUTTE le taglie richieste sono verificate non disponibili; se l'annuncio dichiara la taglia
   italiana e si cercano taglie numeriche, decide quella e non il numero W), stato Vinted.
@@ -38,7 +38,7 @@ QUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, QUI)
 sys.path.insert(1, os.path.join(QUI, "..", "..", "doppelganger", "scripts"))
 import contatori
-from doppelganger import decide_it, equivalenti_it_w, senza_w, stoffa_esterna, tipo_ok
+from doppelganger import decide_it, equivalenti_it_w, senza_marca_polo, senza_w, stoffa_esterna, tipo_ok
 
 NON_NAT = re.compile(r"poliest|polyest|acril|acryl|poliammid|poliamid|polyamid|nylon|nailon|elast|spandex|lycra|viscos|"
                      r"rayon|modal|lyocell|tencel|acetat|poliuretan|polyuret|polipropilen|polyprop|pvc|similpelle|ecopelle", re.I)
@@ -51,7 +51,7 @@ VINTED_OK = ("nuovo con cartellino", "nuovo senza cartellino")
 # Profilo maglione: tipo giusto e capi che non lo sono (la lingua e' quella dei titoli dei negozi).
 TIPO_MAGLIONE = r"maglion|pullover|\bmaglia\b|cardigan|sweater|knit|\bpull\b|serafino|henley|jumper|dolcevita|lupetto|girocollo"
 FISSE_MAGLIONE = (r"gilet|smanicat|sleeveless|guanti|guanto|felpa|felpe|hoodie|sweatshirt|cappuccio|giacca|giubbott|jacket|blazer|"
-                  r"camicia|imbottit|trapunt|padded|scamosciat|sciarpa|cappello|berretto|pantalon|calz")
+                  r"camicia|imbottit|trapunt|padded|scamosciat|sciarpa|cappello|berretto|pantalon|calze\b|calzin|calzett")
 
 # Maglione con colletto (polo, camicia): scartato dal titolo, senza conferma (decisione 23 dic)
 COLLETTO_MAGLIONE = r"\bcollar(ed)?\b|\bcolletto\b"
@@ -69,8 +69,13 @@ def slug(t):
 
 
 def num(x):
+    """Primo numero del testo: "129.99 (listino 199 €)" -> 129.99, "1.299,00" -> 1299.0."""
+    m = re.search(r"\d+(?:[.,]\d+)*", str(x))
+    if not m:
+        return None
+    n = m.group(0)
     try:
-        return float(str(x).replace(",", ".").replace("€", "").strip())
+        return float(n.replace(".", "").replace(",", ".") if "," in n else n)
     except ValueError:
         return None
 
@@ -147,6 +152,8 @@ def stato_taglie(campo, T):
     token |= equivalenti_it_w(token, c)  # 32W / 32L vale per chi cerca 46 (e viceversa)
     if decide_it(c, T) and not token & set(T):  # annuncio in un'altra taglia italiana
         return {t: "non disponibile" for t in T}
+    if "stock per taglia non verificato" in c:  # Apify Amazon: taglie solo elencate
+        return out
     stock = re.search(r"in stock:?\s*([^)]*)", c)
     insto = {x.strip().upper() for x in re.split(r"[,;/ ]+", stock.group(1)) if x.strip()} if stock else None
     esplicite = {m.group(1).upper(): m.group(2) for m in
@@ -176,8 +183,8 @@ def valuta(r, o):
 
     if o.tipo and not tipo_ok(o.tipo, titolo, r.get("link", ""), r.get("categoria", "")):
         scarta("altro", "tipo di capo diverso")
-    elif o.fisse and re.search(o.fisse, norm(titolo + " " + vest + " " + extra), re.I):
-        m = re.search(o.fisse, norm(titolo + " " + vest + " " + extra), re.I)
+    elif o.fisse and re.search(o.fisse, norm(titolo), re.I):  # solo titolo: "calzata", "sopra la camicia" non sono il capo
+        m = re.search(o.fisse, norm(titolo), re.I)
         scarta("altro", f"esclusione fissa ({m.group(0)})")
     elif o.fisse and re.search(COLLETTO_MAGLIONE, norm(titolo), re.I):
         scarta("altro", "colletto nel titolo (collar/colletto)")
@@ -191,7 +198,7 @@ def valuta(r, o):
         scarta("budget", "oltre il budget")
     if not scarti and re.search(r"\bslim\b", norm(titolo + " " + vest + " " + foglia)):
         scarta("slim", "slim fit")
-    if not scarti and re.search(r"\bpolo\b", norm(titolo)) and re.search(KNIT, norm(testo + " " + str(r.get("composizione", ""))), re.I) \
+    if not scarti and re.search(r"\bpolo\b", norm(senza_marca_polo(titolo))) and re.search(KNIT, norm(testo + " " + str(r.get("composizione", ""))), re.I) \
             and not re.search(r"pique", norm(testo)):
         scarta("polo", "polo in maglia")
     stato_c, nn, sint = composizione(r.get("composizione"))
@@ -665,6 +672,13 @@ def autotest():
     assert colore_nel_titolo("Maglione color testa di moro", pal) == "testa di moro" and colore_nel_titolo("Maglia in lino", pal) is None
     assert marrone_generico("brown (marrone)", pal) and not marrone_generico("dark brown/marrone scuro", pal) and not marrone_generico("marrone", ["cammello"])
     assert v(titolo="Gilet in lana")["scarti"]
+    # marca "Polo", parole fisse solo nel titolo, taglie Apify, fibre riciclate, prezzo con listino
+    assert not v(titolo="Polo Ralph Lauren Maglione")["scarti"] and not v(titolo="U.S. Polo Assn. Pullover")["scarti"]
+    assert v(titolo="Polo Ralph Lauren in maglia")["scarti"]
+    assert not v(vestibilita="calzata regolare", descrizione="sopra la camicia")["scarti"] and v(titolo="Calzini in lana maglia")["scarti"]
+    assert set(stato_taglie("L elencata, XL non elencata (elencate: L, M; stock per taglia non verificato)", ["L", "XL"]).values()) == {"non verificata"}
+    assert composizione("Poliestere riciclato 60%, cotone 40%")[1] == 60
+    assert num("129.99 (listino 199 €)") == 129.99 and num("1.299,00 €") == 1299 and num("da verificare") is None
     # colletto nel titolo: scartato (23 dic); il "collo" no
     assert v(titolo="Cardigan con collar in lana")["scarti"][0][1].startswith("colletto")
     assert v(titolo="Maglione collared in cotone")["scarti"][0][1].startswith("colletto") and v(titolo="Cardigan colletto a camicia")["scarti"]

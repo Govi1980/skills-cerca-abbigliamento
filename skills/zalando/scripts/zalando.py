@@ -12,7 +12,7 @@ Al primo 403/429 o CAPTCHA si ferma: nessun nuovo tentativo, nessun aggiramento.
 import argparse, html, json, os, re, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, categoria_da, con_categoria, tipo_ok, parti_taglia, taglia_chiesta
+from doppelganger import senza_marca_polo, T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, categoria_da, con_categoria, tipo_ok, parti_taglia, taglia_chiesta
 
 BASE = "https://www.zalando.it"
 JINA = "https://r.jina.ai/"
@@ -105,7 +105,7 @@ def motivo_scarto(nome, s, escludi, fibre, budget, taglia, tipo=""):
         return "budget"
     if re.search(r"\bslim\b", nome + " " + vest, re.I):
         return "slim"
-    if re.search(r"\bpolo\b", nome, re.I) and re.search(r"maglia|maglieria|lana|cashmere|merino|knit", testo + " " + comp, re.I) \
+    if re.search(r"\bpolo\b", senza_marca_polo(nome), re.I) and re.search(r"maglia|maglieria|lana|cashmere|merino|knit", testo + " " + comp, re.I) \
             and not re.search(r"piqu[eé]", testo + " " + comp, re.I):
         return "polo"
     if escludi and re.search(escludi, testo, re.I):

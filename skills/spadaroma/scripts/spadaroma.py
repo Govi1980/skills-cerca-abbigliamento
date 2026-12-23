@@ -11,13 +11,11 @@ solo i prodotti con almeno una variante disponibile; composizione senza percentu
 import argparse, json, os, re, shutil, signal, subprocess, sys, tempfile, time, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "doppelganger", "scripts"))
-from doppelganger import con_categoria, tipo_ok
+from doppelganger import NATURALI, NON_NAT, RIGENERATE, con_categoria, tipo_ok
 
 BASE = "https://spadaroma.com/products.json?limit=250&page="
 UA = "skill-cerca-abbigliamento (lettura catalogo pubblico)"
-NATURALI = ("cotone", "lino", "canapa", "lana", "merino", "cashmere", "caschmere", "seta", "alpaca", "mohair", "cammello")
-NON_NAT = ("poliestere", "polyester", "acrilico", "acrylic", "poliammide", "poliamide", "nylon", "elastan",
-           "elastane", "lycra", "viscosa", "viscose", "modal", "modale", "lyocell", "tencel", "acetato", "poliuretano")
+NATURALI = NATURALI + ("caschmere", "cammello")
 FIBRE = "|".join(NATURALI + NON_NAT)
 CACHE = os.path.join(tempfile.gettempdir(), f"spadaroma_catalogo_{os.getuid()}.json")
 TTL = 3600
@@ -129,6 +127,7 @@ def testo(html):
 def fibre(desc):
     """Ritorna (percentuale non naturale o None, composizione breve o None, scarto_certo).
     La fodera e l'imbottitura non contano. scarto_certo = nominate solo fibre non naturali."""
+    desc = RIGENERATE.sub("", desc)
     desc = re.sub(rf"\b(fodera|foderato|imbottitura|imbottito)\b[^.;,]*(?:,\s*(?:\d{{1,3}}\s*%|(?:{FIBRE})\b)[^.;,]*)*", " ", desc, flags=re.I)
     dopo = re.findall(rf"\b({FIBRE})\b\s*(\d{{1,3}})\s*%", desc, re.I)          # "Cotone 98% Elastan 2%"
     prima = re.findall(rf"(\d{{1,3}})\s*%\s*(?:di\s+)?\b({FIBRE})\b", desc, re.I)  # "100% lana"
@@ -282,6 +281,7 @@ def autotest():
     assert nn == 94 and not certo, (nn, comp)
     assert composizione_pagina("<p>niente</p>") is None
     assert fibre("Tessuto: Lana 100%")[0] == 0
+    assert fibre("60% lana, 40% acrilica")[0] == 40 and fibre("100% acrilica")[0] == 100 and fibre("Poliestere riciclato 60%, cotone 40%")[0] == 60
     print("autotest ok")
 
 
