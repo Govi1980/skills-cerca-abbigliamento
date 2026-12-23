@@ -80,9 +80,9 @@ def esito_azione(res):
     if res is None:
         return "risultato non registrato", False
     t, err = testo_risultato(res.get("content")), bool(res.get("is_error"))
-    for rx in (r"ERRORE:[^\n]{0,100}", r"ESITO:[^\n]{0,100}"):
-        m = re.search(rx, t)
-        if m:
+    for rx in (r"^ERRORE:[^\n]{0,100}", r"^ESITO:[^\n]{0,100}"):  # a inizio riga e senza {}: una riga di traceback con print(f"ERRORE: {e}") non e' un esito
+        m = re.search(rx, t, re.M)
+        if m and not re.search(r"[{}]", m.group(0)):
             return ridotto(m.group(0), 110), err or m.group(0).startswith("ERRORE")
     m = re.search(r"\b(403|429|503|CAPTCHA|captcha)\b", t) if (err or len(t) < 600) else None
     if err:
@@ -259,7 +259,7 @@ def sezione_voti(voti):
         b, bo, ma = numero(x.get("base")), numero(x.get("bonus")) or 0.0, numero(x.get("malus")) or 0.0
         tot = f"{b + bo + ma:g}" if b is not None else "-"
         stato = x.get("esito", "-")
-        motivo = x.get("motivo_esclusione") if stato == "escluso" else x.get("motivo")
+        motivo = x.get("motivo_esclusione") if stato in ("escluso", "non_valutato") else x.get("motivo")
         righe.append(f"| {x.get('id', '-')} | {ridotto(x.get('negozio', '-'), 20)} | {ridotto(x.get('titolo', '-'), 50)} | {voce(x, 'qualita')} | {voce(x, 'abb')} | {voce(x, 'comp')} | {voce(x, 'dop')} | {x.get('base', '-')} | {bo:+g} | {ma:+g} | {tot} | {stato} | {ridotto(motivo or '-', 120)} |")
     return [tab(["id", "negozio", "titolo", "qualità", "abbinamento", "complementarietà", "doppione", "voto base", "bonus", "malus", "totale", "esito",
                  "motivo (bonus/malus o esclusione)"], righe),
@@ -543,6 +543,11 @@ def main():
 
 def autotest():
     import tempfile
+    falso = esito_azione({"content": 'File "x.py", line 3\n    print(f"ERRORE: {errore}")\nESITO: {stato}, {len(ok)} risultati'})
+    assert falso[0].startswith("ok") and not falso[1]  # righe di traceback o di codice non sono esiti
+    vero = esito_azione({"content": "altro\nESITO: ok, 25 risultati, via Apify, 1 chiamata"})
+    assert vero[0].startswith("ESITO: ok, 25") and not vero[1]
+    assert esito_azione({"content": "ERRORE: Dan John: 403"})[1]
     d = Path(tempfile.mkdtemp())
     prog = d / "proj" / "p"
     (prog / "sess" / "subagents").mkdir(parents=True)

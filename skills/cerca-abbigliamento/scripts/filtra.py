@@ -418,13 +418,23 @@ def verifica(argv):
         print(f"GUARDAROBA: {i}")
     if inc:
         print(f"CORREGGI {len(inc)} righe di voti.jsonl (regole in references/guardaroba.md)")
+    nl = non_lette(righe)
+    for r in nl:
+        print(f"NON LETTA: {r.get('id')} | {str(r.get('titolo', ''))[:60]}")
+    if nl:
+        print(f"LEGGI {len(nl)} schede (Firecrawl, circa 1 credito l'una) e rivota, oppure scrivi esito \"non_valutato\" senza voto: un capo non letto non si scarta con un voto che sembra un giudizio")
     mostrati = sorted((r for r in righe if r.get("esito") == "mostrato" and "totale" in r), key=lambda r: -r["totale"])
     if mostrati:
         print("\nVOTI CALCOLATI: id | qualita | abb | comp | dop | base | bonus | totale")
         for r in mostrati:
             print(" | ".join([str(r.get("id"))] + [f"{_num(r.get(k)):g}" for k in ("qualita", "abb", "comp", "dop", "base", "bonus", "totale")])
                   + (" | sotto soglia" if r["base"] < 7 else ""))
-    return 1 if senza or inc else 0
+    return 1 if senza or inc or nl else 0
+
+
+def non_lette(righe):
+    """Capi esclusi con un voto perche' la scheda non e' stata letta: vanno letti o marcati non_valutato."""
+    return [r for r in righe if r.get("esito") == "escluso" and re.search(r"non lett[ae]\b", str(r.get("motivo_esclusione", "")), re.I)]
 
 
 def _num(x):
@@ -495,6 +505,10 @@ def autotest():
     # taglie
     assert stato_taglie("L disponibile (in stock: M, L, XL, XXL)", ["L", "XL"]) == {"L": "disponibile", "XL": "disponibile"}
     assert stato_taglie("L disponibile (in stock: M, L)", ["L", "XL"]) == {"L": "disponibile", "XL": "non disponibile"}
+    assert [r["id"] for r in non_lette([dict(id="Z1", esito="escluso", motivo_esclusione="scheda non letta: composizione e taglia non verificate"),
+                                        dict(id="Z2", esito="escluso", motivo_esclusione="composizione non verificata"),
+                                        dict(id="Z3", esito="non_valutato", motivo_esclusione="scheda non letta"),
+                                        dict(id="Z4", esito="mostrato")])] == ["Z1"]
     assert stato_taglie("L", ["L", "XL"]) == {"L": "disponibile", "XL": "non verificata"}
     assert stato_taglie("XL disponibile", ["L"]) == {"L": "non verificata"}
     assert stato_taglie("L non verificata", ["L"]) == {"L": "non verificata"}
