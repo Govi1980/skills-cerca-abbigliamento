@@ -36,24 +36,24 @@ Composizione assente: tieni il capo e marca `da verificare`. **Un capo con compo
 **Regola fissa:** negozi, colori, specifiche e log si chiedono sempre all'utente prima di cercare, anche se la richiesta è breve o sembra chiara. Non scegliere mai un default da solo ("tutti i negozi", "un colore per famiglia", "nessuna specifica"). Si salta una domanda solo se l'utente ha già indicato quel dato nel messaggio o nei parametri: `negozi` passato, colori indicati, specifiche indicate (o esplicitamente "nessuna specifica"), `log` passato.
 
 **Domande in poche schermate.** Ogni schermata è una chiamata in più: riempile (massimo 4 domande ciascuna) in quest'ordine, togliendo solo le domande già risposte e facendo salire le successive:
-1. Negozi (1, 2 e 3 di 3) e colori.
+1. Negozi (scelta rapida) e colori. Solo con "Scelgo io", la schermata subito dopo ha le tre domande dei negozi (1, 2 e 3 di 3), prima di ogni altra.
 2. Log, specifiche, complementarietà, abbinamento.
 3. "Quanti risultati?" (sempre) e, solo per i maglioni, esclusioni e i menu di gradimento, 4 domande alla volta. Solo con le opzioni 3 o 4 dei colori: il secondo menu (famiglie o colori), nella stessa schermata se c'è posto.
 
-Per un capo che non è un maglione bastano quindi tre schermate (la terza ha solo "Quanti risultati?"). Prima della prima schermata leggi già i `references/` che servono (`guardaroba.md`, e `maglioni.md` per i maglioni).
+Per un capo che non è un maglione bastano quindi tre schermate, quattro con "Scelgo io" (l'ultima ha solo "Quanti risultati?"). Prima della prima schermata leggi già i `references/` che servono (`guardaroba.md`, e `maglioni.md` per i maglioni).
 
 `negozi` = elenco o `tutti`. Se passato, usalo senza chiedere.
 
-Altrimenti mostra tre domande a scelta multipla (max 4 voci ciascuna) nello stesso giro, titolo "In quali negozi cerco? (1 di 3)", "(2 di 3)" e "(3 di 3)", con il testo "Seleziona i negozi. Nessuna selezione in tutte = tutti.":
-- 1: Tutti i negozi tranne Decathlon (scorciatoia scelta dall'utente, mai un default: equivale a Zara, Zalando, OVS, Spada Roma, Dan John, Doppelganger, Jack & Jones, Vinted e Amazon); Zara (consigliato; uomo/donna); Zalando (consigliato; taglie spesso non verificabili); OVS (consigliato).
-- 2: Spada Roma (consigliato; solo uomo, elegante); Dan John (solo uomo); Doppelganger (solo uomo); Jack & Jones (solo uomo; pagine lente).
-- 3: Vinted (consigliato; solo nuovo con o senza cartellino, lento; funziona anche senza browser); Decathlon (sport/outdoor); Amazon (molti crediti).
+Altrimenti chiedi prima "In quali negozi cerco?" (una scelta), con due voci: `Tutti i negozi tranne Decathlon` e `Scelgo io`. Solo con `Scelgo io` mostra tre domande a scelta multipla (max 4 voci ciascuna) nello stesso giro, titolo "In quali negozi cerco? (1 di 3)", "(2 di 3)" e "(3 di 3)", con il testo "Seleziona i negozi. Nessuna selezione in tutte = tutti.":
+- 1: Zara (consigliato; uomo/donna); Zalando (consigliato; taglie spesso non verificabili); OVS (consigliato); Spada Roma (consigliato; solo uomo, elegante).
+- 2: Dan John (solo uomo); Doppelganger (solo uomo); Jack & Jones (solo uomo; pagine lente); Vinted (consigliato; solo nuovo con o senza cartellino, lento; funziona anche senza browser).
+- 3: Decathlon (sport/outdoor); Amazon (molti crediti).
 
-**"Tutti i negozi tranne Decathlon"** (prima voce della domanda 1) è una scelta dell'utente, mai un default. Se è selezionata: tutti i negozi del passo 3 tranne Decathlon (Jack & Jones compreso), e le altre voci delle domande 1 e 2 non servono; se l'utente seleziona anche Decathlon (domanda 3), Decathlon si lancia. Per il genere donna restano esclusi i negozi solo uomo. Le 10 voci dei negozi stanno in 3 domande da 4, 4 e 3 voci: nessun negozio sparisce. Nell'elenco numerato senza menu la scorciatoia è la voce 1 e i negozi scorrono da 2.
+**"Tutti i negozi tranne Decathlon"** è una scelta dell'utente, mai un default: tutti i negozi del passo 3 tranne Decathlon (Zara, Zalando, OVS, Spada Roma, Dan John, Doppelganger, Jack & Jones, Vinted e Amazon), e le tre domande dei negozi non si mostrano. Per il genere donna restano esclusi i negozi solo uomo. Le 10 voci dei negozi stanno in 3 domande da 4, 4 e 2 voci: nessun negozio sparisce. Nell'elenco numerato senza menu la scorciatoia è la voce 1 e i negozi scorrono da 2.
 
 Senza menu: elenco numerato, accetta "1, 3 e 5" o "tutti". Nessuna selezione o "tutti", scelto dall'utente = tutti i negozi del passo 3, esclusi quelli non pertinenti al genere (Doppelganger, Spada Roma, Dan John e Jack & Jones se donna). Il browser non collegato non esclude nessun negozio: Vinted e Amazon passano alla lettura di pagine web (WebFetch, Jina), come da loro skill. Un negozio non scelto non si lancia.
 
-**Colori.** Chiedi sempre "Come cerco i colori?" (una scelta), anche se i colori sono già passati. Nello stesso giro delle domande sui negozi, se presenti:
+**Colori.** Chiedi sempre "Come cerco i colori?" (una scelta), anche se i colori sono già passati. Nello stesso giro della scelta rapida dei negozi, se presente:
 1. `Tutti i colori della palette`: una ricerca per colore. Dà più prodotti ma costa di più: scrivi il numero già nella descrizione della voce ("N colori: N ricerche per ogni negozio scelto, fino a N×9"). Chi la sceglie ha visto il numero, quindi non serve una seconda conferma. Se la voce non mostrava il numero e le ricerche superano 40, chiedi conferma.
 2. `Un colore per famiglia` (consigliato): una ricerca per famiglia col nome più comune, filtrando sul catalogo gli altri nomi della famiglia.
 3. `Tutti i colori di alcune famiglie`: poi un secondo menu "Quali famiglie?"; per le famiglie scelte, una ricerca per colore.
