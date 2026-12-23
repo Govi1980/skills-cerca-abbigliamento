@@ -15,7 +15,7 @@ Prima di cercare, ricava questi campi dal contesto della conversazione o del pro
 - **Taglia** (vestiti, scarpe)
 - **Colore / materiale / stile** (se noti)
 - **Budget massimo** per capo
-- **Condizioni:** regola fissa, mai sotto "Ottimo". Ammessi solo "Nuovo con cartellino", "Nuovo senza cartellino" e "Ottime" (su Vinted l'etichetta è al plurale). Escludi "Buone" e "Soddisfacenti". Non chiederlo e non cambiarlo, a meno che l'utente lo modifichi esplicitamente.
+- **Condizioni:** regola fissa: ammessi solo "Nuovo con cartellino" e "Nuovo senza cartellino". Escludi "Ottime" (Ottimo), "Buone" e "Soddisfacenti". Non chiederlo e non cambiarlo, a meno che l'utente lo modifichi esplicitamente.
 - **Sito** (default: vinted.it)
 
 Non chiedere ciò che il contesto già dice. Se manca solo il budget o la taglia, chiedili una volta sola, in una riga. Se l'utente ha indicato più articoli, cercali uno alla volta.
@@ -39,7 +39,7 @@ Se non hai né browser né lettura di pagine web, dillo chiaramente e non invent
 ## Come cercare
 
 1. Apri Vinted con il metodo disponibile (vedi sopra).
-2. Cerca l'articolo e applica i filtri: taglia, prezzo massimo, colore e condizioni (solo Nuovo con cartellino, Nuovo senza cartellino, Ottime). Se un annuncio dichiara condizioni migliori ma la descrizione o le foto mostrano difetti, scartalo. Ordina per "rilevanza" o "più recenti".
+2. Cerca l'articolo e applica i filtri: taglia, prezzo massimo, colore e condizioni (solo Nuovo con cartellino e Nuovo senza cartellino). Se un annuncio dichiara condizioni migliori ma la descrizione o le foto mostrano difetti, scartalo. Ordina per "rilevanza" o "più recenti".
 3. Leggi i risultati. Scarta annunci con foto assenti, descrizione contraddittoria o prezzo sospetto (troppo basso rispetto al resto).
 4. Scegli 3-5 opzioni migliori per articolo.
 

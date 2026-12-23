@@ -6,7 +6,7 @@ Solo libreria standard, nessuna rete.
 Uso:
   filtra.py <cartella> --budget 100 --taglia L --taglia XL [--tipo REGEX] [--escludi REGEX] [--colori 'beige,tortora,...']
         [--fibre 20] [--negozi 'Zara,Spada Roma,Dan John,Jack & Jones'] [--profilo maglione] [--sintetico-ignoto tieni|scarta]
-        [--out candidati.json] [--contatori CARTELLA] [--tutti]
+        [--out candidati.json] [--contatori CARTELLA] [--tutti] [--per-colore K]
   filtra.py verifica <cartella> [--voti voti.jsonl]
   filtra.py prossime <cartella> --negozio zalando [--colori 'beige,tortora,...'] [--quanti 10] [--target 20]
   filtra.py autotest
@@ -46,7 +46,7 @@ SCARTI = ("slim", "fibre", "polo", "taglia", "budget", "colore", "altro")
 CAT = re.compile(r"\s*\[cat: ([^\]]*)\]")  # categoria messa dagli script in coda al titolo
 PREFIX = {"doppelganger": "DP", "spadaroma": "SP", "ovs": "OV", "zara": "ZA", "zalando": "ZL", "vinted": "VI",
           "decathlon": "DE", "amazon": "AM", "danjohn": "DJ", "jackjones": "JJ"}
-VINTED_OK = ("nuovo con cartellino", "nuovo senza cartellino", "ottimo", "ottime")
+VINTED_OK = ("nuovo con cartellino", "nuovo senza cartellino")
 
 # Profilo maglione: tipo giusto e capi che non lo sono (la lingua e' quella dei titoli dei negozi).
 TIPO_MAGLIONE = r"maglion|pullover|\bmaglia\b|cardigan|sweater|knit|\bpull\b|serafino|henley|jumper|dolcevita|lupetto|girocollo"
@@ -298,6 +298,7 @@ def esegui(o):
         pre = PREFIX.get(sg, sg[:2].upper())
         sc = dict.fromkeys(SCARTI, 0)
         idonei = 0
+        ids_ok = []
         for i, r in enumerate(righe or [], 1):
             r = {k: v for k, v in r.items() if v not in (None, "")}
             m = CAT.search(str(r.get("titolo", "")))
@@ -314,8 +315,12 @@ def esegui(o):
                 sc[v["scarti"][0][0]] += 1
             else:
                 idonei += 1
+                ids_ok.append(cid)
+        oltre = tetto_per_colore(cand, ids_ok, o) if o.per_colore else 0
+        idonei -= oltre
+        sc["altro"] += oltre
         riepilogo[sg] = dict(display=((righe or [{}])[0].get("negozio") if righe else None) or sg, letti=len(righe or []), idonei=idonei,
-                             scarti=sc, esito=esito_negozio(sg, righe, cont.get(sg), sc, idonei))
+                             scarti=sc, oltre_tetto=oltre, esito=esito_negozio(sg, righe, cont.get(sg), sc, idonei))
     meta = dict(budget=o.budget, soglia_fibre=o.fibre, taglie=o.taglie, palette=o.colori, profilo=o.profilo,
                 negozi={sg: dict(display=x["display"], totale=x["letti"], scartati=x["letti"] - x["idonei"],
                                  motivi={k: v for k, v in x["scarti"].items() if v}, esito=x["esito"]) for sg, x in riepilogo.items()},
@@ -327,6 +332,33 @@ def esegui(o):
         if os.path.abspath(os.path.dirname(out)) != os.path.abspath(o.contatori):
             json.dump({"meta": meta, "candidati": cand}, open(os.path.join(o.contatori, "candidati.json"), "w", encoding="utf-8"), ensure_ascii=False)
     return cand, riepilogo, out
+
+
+def colore_gruppo(c, palette):
+    """Colore di palette (il primo in ordine di palette) che compare nel campo colore o nel titolo; '(colore da verificare)' se nessuno."""
+    col = norm(str(c.get("colore", "")) + " " + str(c.get("titolo", "")))
+    return next((x for x in palette if x in col), "(colore da verificare)")
+
+
+def tetto_per_colore(cand, ids_ok, o):
+    """Tetto K per colore (menu "per negozio e per colore"): tra gli idonei di UN negozio tiene al massimo o.per_colore capi per colore di
+    palette. Ordine di chi resta, deterministico e senza voto: meno fibre non naturali, taglia disponibile, prezzo piu' basso.
+    Gli altri non sono scartati per difetto: restano idonei oltre il tetto, con motivo esplicito. Ritorna quanti ne ha messi oltre."""
+    gruppi = {}
+    for cid in ids_ok:
+        gruppi.setdefault(colore_gruppo(cand[cid], o.colori), []).append(cid)
+    oltre = 0
+    for g, ids in gruppi.items():
+        def chiave(cid):
+            c = cand[cid]
+            disp = any(v == "disponibile" for v in c["taglie"].values())
+            return (c["nn"] if c.get("nn") is not None else 5, 0 if disp else 1,
+                    c["prezzo_num"] if c.get("prezzo_num") is not None else 1e9, cid)
+        for cid in sorted(ids, key=chiave)[o.per_colore:]:
+            cand[cid]["scarti"] = [f"oltre il tetto di {o.per_colore} per colore ({g})"]
+            cand[cid]["oltre_tetto"] = True
+            oltre += 1
+    return oltre
 
 
 def stampa(cand, riepilogo, out, tutti):
@@ -344,7 +376,8 @@ def stampa(cand, riepilogo, out, tutti):
                 print(f"{c['id']} | {str(c.get('titolo', ''))[:60]} | {c.get('colore', '-')} | {', '.join(c['scarti'])}")
     print("\nRIEPILOGO")
     for sg, x in riepilogo.items():
-        print(f"{x['display']}: {x['letti']} letti, {x['idonei']} idonei, scarti " + " ".join(f"{k} {v}" for k, v in x["scarti"].items()))
+        print(f"{x['display']}: {x['letti']} letti, {x['idonei']} idonei, scarti " + " ".join(f"{k} {v}" for k, v in x["scarti"].items())
+              + (f" (di cui {x['oltre_tetto']} oltre il tetto per colore)" if x.get("oltre_tetto") else ""))
     print("\nESITO PER NEGOZIO")
     for sg, x in riepilogo.items():
         print(f"{x['display']}: {x['esito']}")
@@ -366,6 +399,7 @@ def opzioni(argv):
     ap.add_argument("--out", default="")
     ap.add_argument("--contatori", default="")
     ap.add_argument("--tutti", action="store_true")
+    ap.add_argument("--per-colore", type=int, default=0, help="tetto di idonei per negozio e per colore (menu quantita'); 0 = nessuno")
     o = ap.parse_args(argv)
     o.taglie = lista_taglie(o.taglia)
     o.colori = [norm(c).strip() for c in re.split(r"[,;]", o.colori) if c.strip()]
@@ -637,10 +671,11 @@ def autotest():
     assert not v(titolo="Cardigan scollo a V in lana")["scarti"]
     r = v(titolo="Maglia collo a serafino 100% lana", composizione="100% lana", taglia="XL disponibile")
     assert not r["scarti"] and r["taglie"]["XL"] == "disponibile" and r["taglie"]["L"] == "non verificata"
-    # stato Vinted: vinted.py scrive "Ottime" (etichetta del sito), i sub-agenti "Ottimo"
-    for s in ("Ottime", "Ottimo", "Nuovo con cartellino"):
+    # stato Vinted: solo nuovo con o senza cartellino; Ottime/Ottimo e sotto si scartano
+    for s in ("Nuovo con cartellino", "Nuovo senza cartellino"):
         assert v(titolo="Pullover", negozio="Vinted", stato=s)["scarti"] == [], s
-    assert v(titolo="Pullover", negozio="Vinted", stato="Buone")["scarti"][0][0] == "altro"
+    for s in ("Ottime", "Ottimo", "Buone"):
+        assert v(titolo="Pullover", negozio="Vinted", stato=s)["scarti"][0][0] == "altro", s
     # esiti per negozio
     assert esito_negozio("a", None, None, {}, 0).startswith("FALLITO")
     assert esito_negozio("a", [], None, {}, 0) == "nessun risultato (file vuoto)"
@@ -653,7 +688,7 @@ def autotest():
     # cartella intera
     d = tempfile.mkdtemp()
     open(os.path.join(d, "vinted.jsonl"), "w").write(json.dumps(dict(negozio="Vinted", titolo="Maglione uomo", prezzo=5, colore="Beige",
-                                                                    composizione="Lana, Acrilico", taglia="L", stato="Ottimo", link="u")) + "\n")
+                                                                    composizione="Lana, Acrilico", taglia="L", stato="Nuovo con cartellino", link="u")) + "\n")
     open(os.path.join(d, "ovs.jsonl"), "w").write("")
     contatori.scrivi_file(d, "danjohn", [("esito", "ok"), ("risultati", "0"), ("letti", "9"), ("slim", "9")])
     o2 = opzioni([d, "--negozi", "Vinted,OVS,Dan John,Amazon", "--taglia", "L", "--profilo", "maglione", "--colori", "beige"])
@@ -672,7 +707,7 @@ def autotest():
         with open(os.path.join(d3, neg.lower() + ".jsonl"), "w") as f:
             for i in range(n):
                 f.write(json.dumps(dict(negozio=neg, titolo=f"Maglione {i}", prezzo=10, colore="beige", composizione="100% lana",
-                                        taglia="L disponibile", stato="Ottimo", link="u")) + "\n")
+                                        taglia="L disponibile", stato="Nuovo con cartellino", link="u")) + "\n")
     o3 = opzioni([d3, "--negozi", "Vinted,Doppelganger", "--taglia", "L", "--profilo", "maglione", "--colori", "beige", "--contatori", os.path.join(d3, "cont")])
     c3, r3, out3 = esegui(o3)
     assert os.path.isfile(os.path.join(d3, "cont", "candidati.json")) and r3["vinted"]["idonei"] == 3 and r3["doppelganger"]["idonei"] == 2
@@ -722,6 +757,17 @@ def autotest():
     with contextlib.redirect_stdout(buf):
         prossime([d5, "--negozio", "Zalando", "--colori", "beige,verde", "--target", "1"])
     assert "STOP" in buf.getvalue() and "NON APERTI: 3" in buf.getvalue(), buf.getvalue()
+    # tetto per colore: al massimo 2 idonei per colore e negozio; resta chi ha meno fibre non naturali, poi taglia, poi prezzo
+    d6 = tempfile.mkdtemp()
+    with open(os.path.join(d6, "ovs.jsonl"), "w") as f:
+        for t, col, pr, comp in (("Maglione A", "beige", 50, "100% lana"), ("Maglione B", "beige", 30, "100% lana"), ("Maglione C", "beige", 20, "60% lana, 40% poliestere"),
+                                 ("Maglione D", "verde", 40, "100% lana"), ("Maglione E", "beige", 10, "100% cotone")):
+            f.write(json.dumps(dict(negozio="OVS", titolo=t, colore=col, prezzo=pr, composizione=comp, taglia="L disponibile", link="u")) + "\n")
+    c6, r6, _ = esegui(opzioni([d6, "--taglia", "L", "--profilo", "maglione", "--colori", "beige,verde", "--per-colore", "2", "--fibre", "50"]))
+    assert r6["ovs"]["idonei"] == 3 and r6["ovs"]["oltre_tetto"] == 2, r6["ovs"]
+    assert [i for i, c in c6.items() if c.get("oltre_tetto")] == ["OV01", "OV03"], c6.keys()  # restano E (10) e B (30), poi D verde
+    c6b, r6b, _ = esegui(opzioni([d6, "--taglia", "L", "--profilo", "maglione", "--colori", "beige,verde", "--fibre", "50"]))
+    assert r6b["ovs"]["idonei"] == 5 and r6b["ovs"]["oltre_tetto"] == 0
     # ordine di consegna: taglia verificata prima, poi bonus di gradimento (tipologia), poi totale; taglia non verificata in coda
     ordine = ordina_mostrati([dict(id="A", esito="mostrato", totale=9, bonus=0), dict(id="B", esito="mostrato", totale=8, bonus=1.5),
                               dict(id="C", esito="mostrato", totale=11, bonus=1), dict(id="D", esito="mostrato", totale=12, bonus=1.5)],
