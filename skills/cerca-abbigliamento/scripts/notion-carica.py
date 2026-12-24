@@ -301,7 +301,8 @@ def proprieta_capo(v, c, guardaroba, rel_ricerca):
         if x is not None:
             p[campo] = P_NUM(x)
     consiglio = f"Consiglio acquisto al {fmt(num(v['consiglio']))}%" if v.get("esito") != "escluso" and num(v.get("consiglio")) is not None else ""
-    blocchi = [x for x in (riga_voti(v), consiglio or motivo, stato_guardaroba(v)) if x]
+    verificato = f"Dato verificato: {v['dato_verificato']}" if v.get("dato_verificato") else ""
+    blocchi = [x for x in (riga_voti(v), consiglio or motivo, stato_guardaroba(v), verificato) if x]
     if blocchi:
         p["Dettaglio esito"] = P_TESTO("\n\n".join(blocchi))
     if v.get("opportunita"):  # etichetta gialla: sotto soglia solo per dati mancanti
@@ -360,6 +361,85 @@ def proprieta_capo(v, c, guardaroba, rel_ricerca):
     if v.get("presente") is not None or simile:
         p["Presente nel guardaroba"] = P_CHECK(v["presente"] if v.get("presente") is not None else True)
     return p
+
+
+# ----------------------------------------------------------------------- stesso prodotto, stesso voto
+# Ultima versione che ha cambiato il calcolo del voto (colore dalle foto): da alzare quando il calcolo cambia di nuovo.
+VOTO_DA = (0, 48, 0)
+
+
+def versione(s):
+    m = re.match(r"v?(\d+)\.(\d+)\.(\d+)", str(s or ""))
+    return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+
+
+def piano(prop):
+    return "".join(x.get("plain_text") or x.get("text", {}).get("content", "") for x in (prop or {}).get("rich_text") or (prop or {}).get("title") or [])
+
+
+def scegli_voto(nuovo, nuovo_verificato, vecchie):
+    """vecchie = [(voto, stessi_strumenti, dettaglio)]. Ordine: decisione dell'utente; voto abbassato da un dato
+    verificato in piu'; il migliore. Le schede calcolate con strumenti vecchi non contano: vale il voto nuovo."""
+    for voto, _, d in vecchie:
+        if "decisione dell'utente" in d:
+            return voto
+    if nuovo_verificato:
+        return nuovo
+    pari = [(v, d) for v, ok, d in vecchie if ok]
+    bassi = [v for v, d in pari if "Dato verificato:" in d]
+    return min(bassi) if bassi else max([nuovo] + [v for v, _ in pari])
+
+
+def allinea(n, db, props, ricerche):
+    """Cerca le schede Capi dello stesso prodotto e porta tutte allo stesso voto base, con prezzo e taglie di oggi.
+    Cambia props (la scheda nuova) e le schede gia' presenti. `ricerche` = cache id ricerca -> versione."""
+    link = (props.get("Link prodotto") or {}).get("url")
+    nuovo = (props.get("Voto base") or {}).get("number")
+    if not link:
+        return 0
+    vecchie, cursore = [], None
+    while True:
+        corpo = {"page_size": 100, "filter": {"property": "Link prodotto", "url": {"equals": link}}}
+        if cursore:
+            corpo["start_cursor"] = cursore
+        ris = n.chiama("POST", f"/databases/{db}/query", corpo)
+        vecchie += ris.get("results", [])
+        cursore = ris.get("next_cursor")
+        if not ris.get("has_more"):
+            break
+    if "ovs.it" in link:  # OVS usa lo stesso link per piu' colori: conta anche il titolo
+        vecchie = [p for p in vecchie if norm(piano(p["properties"].get("Capo"))) == norm(piano(props.get("Capo")))]
+    if not vecchie:
+        return 0
+    lette = []
+    for p in vecchie:
+        pr = p["properties"]
+        voto = (pr.get("Voto base") or {}).get("number")
+        if voto is None:
+            continue
+        rid = next((x["id"] for x in (pr.get("Ricerca") or {}).get("relation", [])), None)
+        if rid and rid not in ricerche:
+            ricerche[rid] = versione(piano(n.chiama("GET", f"/pages/{rid}")["properties"].get("Versione plugin")))
+        d = piano(pr.get("Dettaglio esito"))
+        lette.append((voto, ricerche.get(rid, (0, 0, 0)) >= VOTO_DA or "Rivalutazione colore" in d, d))
+    scelto = None if nuovo is None else scegli_voto(nuovo, "Dato verificato:" in piano(props.get("Dettaglio esito")), lette)
+    oggi = datetime.now().strftime("%d/%m")
+    nota = lambda da: f"Allineamento schede {oggi}: voto base {fmt(da)} -> {fmt(scelto)}"
+    cambiate = 0
+    for p in vecchie:
+        pr, cambi = p["properties"], {k: props[k] for k in ("Prezzo (€)", "Taglie") if k in props}
+        voto = (pr.get("Voto base") or {}).get("number")
+        if scelto is not None and voto is not None and voto != scelto:
+            d = (piano(pr.get("Dettaglio esito")) + "\n\n" + nota(voto)).strip()
+            cambi["Voto base"] = P_NUM(scelto)
+            cambi["Dettaglio esito"] = {"rich_text": [{"text": {"content": d[i:i + 2000]}} for i in range(0, len(d), 2000)]}
+            cambiate += 1
+        if cambi:
+            n.chiama("PATCH", f"/pages/{p['id']}", {"properties": cambi})
+    if scelto is not None and scelto != nuovo:
+        props["Voto base"] = P_NUM(scelto)
+        props["Dettaglio esito"] = P_TESTO((piano(props.get("Dettaglio esito")) + "\n\n" + nota(nuovo)).strip())
+    return cambiate
 
 
 # ----------------------------------------------------------------------- rete
@@ -602,7 +682,8 @@ def esegui(a, rete=None):
         return 0
     n = rete or Notion(token)
     db_r, db_c, db_g = (os.environ.get(k, d) for k, d in (("NOTION_DB_RICERCHE", DB_RICERCHE), ("NOTION_DB_CAPI", DB_CAPI), ("NOTION_DB_GUARDAROBA", DB_GUARDAROBA)))
-    fatti = con_foto = 0
+    fatti = con_foto = allineate = 0
+    versioni = {}
     try:
         if not a.forza and gia_caricata(n, db_r, r["titolo"]):
             print(f"Notion: ricerca gia' caricata ({r['titolo']}), niente da fare (--forza per ricaricare).")
@@ -619,6 +700,10 @@ def esegui(a, rete=None):
             extra, foto, nota = carica_foto(n, c, c.get("titolo") or v.get("titolo") or "capo")
             if foto:
                 props["Foto"] = foto
+            try:
+                allineate += allinea(n, db_c, props, versioni)
+            except ErroreNotion as e:  # il capo si carica comunque
+                print(f"Notion: schede dello stesso prodotto non allineate ({v.get('id')}): {e}")
             crea_pagina(n, db_c, props, riprova_senza=("Link prodotto", "Foto (URL)", "Foto", "Opportunità", "Da chiedere", "Condizioni"), extra=extra)
             fatti += 1
             con_foto += 1 if foto else 0
@@ -627,6 +712,8 @@ def esegui(a, rete=None):
     except ErroreNotion as e:
         salva_riserva(a, f"errore Notion ({e}); caricati {fatti} capi" if fatti else f"errore Notion ({e})")
         return 1
+    if allineate:
+        print(f"Notion: voto base allineato su {allineate} schede di ricerche precedenti.")
     print(f"Notion: caricata 1 ricerca e {fatti} capi ({con_foto} con foto). Pagina: {url_r or 'non disponibile'}")
     return 0
 
@@ -774,6 +861,25 @@ def autotest():
     assert esegui(a2, None) == 0
     assert condizioni({"stato": "nuovo con cartellino"}, "x") == "Nuovo con cartellino"
     assert condizioni({}, "Maglione [Ottime]") == "Ottime" and condizioni({}, "Maglione [cat: x]") is None
+    # stesso prodotto: regola del voto
+    assert scegli_voto(7, False, [(9, False, "")]) == 7, "strumenti cambiati: vale il nuovo"
+    assert scegli_voto(7, False, [(8.5, True, "")]) == 8.5, "stessi strumenti: il migliore"
+    assert scegli_voto(5, True, [(8, True, "")]) == 5 and scegli_voto(8, False, [(5, True, "Dato verificato: acrilico")]) == 5
+    assert scegli_voto(9, False, [(6, False, "su decisione dell'utente")]) == 6
+    scritte = []
+    class Stesso:
+        def chiama(s, metodo, percorso, corpo=None):
+            if metodo == "PATCH":
+                scritte.append((percorso, corpo["properties"]))
+                return {}
+            if metodo == "GET":
+                return {"properties": {"Versione plugin": {"rich_text": [{"plain_text": "0.48.0"}]}}}
+            return {"results": [{"id": "c1", "properties": {"Voto base": {"number": 8.5}, "Ricerca": {"relation": [{"id": "r1"}]}}}]}
+    nuova = {"Link prodotto": P_URL("https://z/1"), "Voto base": P_NUM(7), "Taglie": P_TESTO("L")}
+    assert allinea(Stesso(), "db", nuova, {}) == 0 and nuova["Voto base"]["number"] == 8.5 and list(scritte[0][1]) == ["Taglie"]
+    nuova["Voto base"] = P_NUM(9.5)
+    assert allinea(Stesso(), "db", nuova, {}) == 1 and scritte[1][1]["Voto base"]["number"] == 9.5
+    assert "Dato verificato: 30% acrilico" in piano(proprieta_capo({"consiglio": 40, "dato_verificato": "30% acrilico"}, {}, {}, None)["Dettaglio esito"])
     print("autotest ok")
 
 
