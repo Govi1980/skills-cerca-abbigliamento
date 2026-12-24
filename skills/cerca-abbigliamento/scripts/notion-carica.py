@@ -700,11 +700,13 @@ def esegui(a, rete=None):
             extra, foto, nota = carica_foto(n, c, c.get("titolo") or v.get("titolo") or "capo")
             if foto:
                 props["Foto"] = foto
+            if r.get("versione"):
+                props["Valutato con versione"] = P_TESTO(r["versione"])
             try:
                 allineate += allinea(n, db_c, props, versioni)
             except ErroreNotion as e:  # il capo si carica comunque
                 print(f"Notion: schede dello stesso prodotto non allineate ({v.get('id')}): {e}")
-            crea_pagina(n, db_c, props, riprova_senza=("Link prodotto", "Foto (URL)", "Foto", "Opportunità", "Da chiedere", "Condizioni"), extra=extra)
+            crea_pagina(n, db_c, props, riprova_senza=("Link prodotto", "Foto (URL)", "Foto", "Opportunità", "Da chiedere", "Condizioni", "Valutato con versione"), extra=extra)
             fatti += 1
             con_foto += 1 if foto else 0
             if not foto:
