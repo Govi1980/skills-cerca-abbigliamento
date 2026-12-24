@@ -289,6 +289,11 @@ def proprieta_capo(v, c, guardaroba, rel_ricerca):
     blocchi = [x for x in (riga_voti(v), consiglio or motivo, stato_guardaroba(v)) if x]
     if blocchi:
         p["Dettaglio esito"] = P_TESTO("\n\n".join(blocchi))
+    if v.get("opportunita"):  # etichetta gialla: sotto soglia solo per dati mancanti
+        p["Opportunità"] = P_SEL("Opportunità")
+        p["Da chiedere"] = P_TESTO("Manca: " + ", ".join(v.get("dati_mancanti") or []) + ". " + str(v.get("chiedi") or ""))
+    if v.get("colore_foto") and not v.get("colore"):
+        p["Colore"] = P_TESTO("Dalla foto: " + str(v["colore_foto"]))
     if c.get("link"):
         p["Link prodotto"] = P_URL(c["link"])
     foto = c.get("immagine")
@@ -599,7 +604,7 @@ def esegui(a, rete=None):
             extra, foto, nota = carica_foto(n, c, c.get("titolo") or v.get("titolo") or "capo")
             if foto:
                 props["Foto"] = foto
-            crea_pagina(n, db_c, props, riprova_senza=("Link prodotto", "Foto (URL)", "Foto"), extra=extra)
+            crea_pagina(n, db_c, props, riprova_senza=("Link prodotto", "Foto (URL)", "Foto", "Opportunità", "Da chiedere"), extra=extra)
             fatti += 1
             con_foto += 1 if foto else 0
             if not foto:
@@ -666,6 +671,8 @@ def autotest():
     assert "Capo simile in guardaroba" not in proprieta_capo(r["voti"][1], {}, {}, None)
     ab = proprieta_capo(dict(r["voti"][0], abbina_a=["Pantalone Blu", "Boh"], abbinamenti=["https://z/2"]), {}, {norm("Pantalone Blu"): "g2"}, None)
     assert ab["Abbinamenti (guardaroba)"]["relation"][0]["id"] == "g2" and "Boh" in ab["Abbinamenti (link prodotti)"]["rich_text"][0]["text"]["content"]
+    op = proprieta_capo(dict(r["voti"][2], opportunita=True, dati_mancanti=["composizione"], chiedi="Foto dell'etichetta."), {}, {}, None)
+    assert op["Opportunità"]["select"]["name"] == "Opportunità" and op["Da chiedere"]["rich_text"][0]["text"]["content"] == "Manca: composizione. Foto dell'etichetta."
     # nomi file del guardaroba (con estensione) agganciano il titolo Notion senza estensione
     est = proprieta_capo(dict(r["voti"][0], abbina_a=["TutaAmetista.jpeg"], simile_a="MantellaZafferano.JPG"), {},
                          {norm("Tuta Ametista"): "g3", norm("Mantella Zafferano"): "g4"}, None)
