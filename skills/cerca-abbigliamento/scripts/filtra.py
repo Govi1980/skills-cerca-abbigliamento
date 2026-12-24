@@ -471,6 +471,9 @@ def verifica(argv):
     if nl:
         print(f"LEGGI {len(nl)} schede (Firecrawl, circa 1 credito l'una) e rivota, oppure scrivi esito \"non_valutato\" senza voto: un capo non letto non si scarta con un voto che sembra un giudizio")
     print_ordine(righe, cand)
+    for r in righe:
+        if r.get("opportunita"):
+            print(f"OPPORTUNITA': {r.get('id')} | {str(r.get('titolo', ''))[:60]} | base {r['base']:g} | manca: {', '.join(r['dati_mancanti'])}")
     return 1 if senza or inc or nl else 0
 
 
@@ -556,6 +559,9 @@ def _num(x):
 MIN_ABBINATI = 2  # capi del guardaroba con cui deve abbinarsi per il bonus guardaroba (+1)
 
 
+COLORE_FOTO = {"palette": 0, "dubbio": -0.5, "fuori": -2, "non verificato": 0}  # giudizio dalla foto (foto-griglie.py)
+
+
 def calcola_voto(r):
     """Il modello scrive qualita (0-10) e i fatti (abbina_a, simile_a, presente); i conti li fa solo questa funzione.
     Bonus guardaroba abb: 1 se abbina_a ha almeno 2 capi, altrimenti 0; non entra nel voto base. Doppione: -1. Simile ma non doppione: comp del modello, almeno -0,5. Nessun tetto a 10. Riga senza qualita: non toccata."""
@@ -566,7 +572,13 @@ def calcola_voto(r):
     r["abb"] = 1 if len(r.get("abbina_a") or []) >= MIN_ABBINATI else 0
     r["dop"] = -1 if doppione else 0
     r["comp"] = 0 if doppione or not r.get("simile_a") else max(-1.0, min(-0.5, comp))
-    r["base"] = round(_num(r["qualita"]) + r["comp"] + r["dop"], 2)
+    colore = r.get("colore_foto")
+    r["col"] = COLORE_FOTO.get(colore, 0)  # cambia il voto, non scarta da solo
+    r["base"] = round(_num(r["qualita"]) + r["col"] + r["comp"] + r["dop"], 2)
+    # Opportunita': sotto 7 solo per dati mancanti (con il dato favorevole arriverebbe a 7). Un colore "fuori" e' un difetto accertato.
+    mancanti = [x for x in r.get("dati_mancanti") or [] if not (x == "colore" and colore in ("palette", "fuori"))]
+    r["opportunita"] = bool(r["base"] < 7 and mancanti and colore != "fuori" and r.get("qualita_potenziale") is not None
+                            and _num(r["qualita_potenziale"]) + r["col"] + r["comp"] + r["dop"] >= 7)
     r["totale"] = round(r["base"] + r["abb"] + _num(r.get("bonus")), 2)
 
 
@@ -577,6 +589,8 @@ def incoerenze_guardaroba(righe):
     for r in righe:
         if r.get("qualita") is None and (r.get("esito") == "mostrato" or r.get("base") is not None):
             out.append(f"{r.get('id', '?')} senza qualita: scrivi la qualita oggettiva, il voto base lo calcola lo script")
+        if r.get("opportunita") and not r.get("chiedi"):
+            out.append(f"{r.get('id', '?')} opportunita' senza 'chiedi': scrivi cosa manca e cosa chiedere")
         rid, comp, abb, dop = r.get("id", "?"), _num(r.get("comp")), _num(r.get("abb")), _num(r.get("dop"))
         doppione = r.get("presente") is True
         if doppione and dop > -1:
@@ -792,6 +806,13 @@ def autotest():
     assert not incoerenze_guardaroba([dict(id="DS2", qualita=7, base="6,5", dop=-1, presente=True, esito="escluso", motivo_esclusione="sotto soglia 7: doppione di Chino beige, -1")])
     assert len(incoerenze_guardaroba([dict(id="DS3", qualita=8, base=7, dop=-1, presente=True, esito="escluso", motivo_esclusione="colore gia' visto")])) == 1
     assert len(incoerenze_guardaroba([dict(id="DS4", qualita=7, base=6, dop=-1, presente=True, esito="escluso", motivo_esclusione="Doppione di Chino beige")])) == 1
+    # colore dalla foto e opportunita'
+    for extra, atteso in ((dict(colore_foto="fuori"), (-2, 4, False)), (dict(colore_foto="dubbio"), (-0.5, 5.5, True)),
+                          (dict(), (0, 6, True)), (dict(dati_mancanti=["colore"], colore_foto="palette"), (0, 6, False)),
+                          (dict(dati_mancanti=[]), (0, 6, False))):
+        x = dict(dict(qualita=6, qualita_potenziale=8, dati_mancanti=["composizione"]), **extra)
+        calcola_voto(x)
+        assert (x["col"], x["base"], x["opportunita"]) == atteso, (extra, x)
     open(os.path.join(d3, "voti.jsonl"), "a").write(json.dumps({"id": "VI01", "comp": 0, "simile_a": "Chino"}) + "\n")
     assert verifica([d3]) == 1
     # --tipo: titolo, parole del link, categoria del negozio (anche come "[cat: ...]" nel titolo)
