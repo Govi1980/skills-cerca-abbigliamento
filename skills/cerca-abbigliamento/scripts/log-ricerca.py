@@ -18,7 +18,7 @@ Legge anche, nella cartella contatori (e, se diversa, in --cartella): candidati.
 Stampa una riga: `LOG: <percorso>` (cartella normale) oppure `LOG ripiego: <percorso> (<motivo>)`,
 oppure `LOG non scritto: <motivo>` (uscita 2). Il budget non compare mai (solo "impostato"); la taglia sì (solo le taglie cercate).
 """
-import argparse, glob, importlib.util, io, json, os, re, sys
+import argparse, glob, importlib.util, io, json, os, re, subprocess, sys
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -529,6 +529,27 @@ def principale(a):
     return "\n".join(L) + "\n", inizio
 
 
+def sezione_autotest(radice=QUI.parent.parent):
+    """Lancia l'autotest interno di ogni script del plugin (senza rete) e riassume l'esito: dice se gli script funzionano su questo computer."""
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    totale, falliti = 0, []
+    for p in sorted(Path(radice).glob("*/scripts/*.py")):
+        try:
+            if "def autotest" not in p.read_text(encoding="utf-8"):
+                continue
+            totale += 1
+            r = subprocess.run([sys.executable, str(p), "--autotest" if p.name == "log-ricerca.py" else "autotest"],
+                               capture_output=True, text=True, errors="replace", timeout=60, env=env)
+            if r.returncode or "autotest ok" not in r.stdout:
+                ultima = ((r.stdout + r.stderr).strip().splitlines() or ["nessun messaggio"])[-1]
+                falliti.append(f"- FALLITO {p.name}: uscita {r.returncode}, {ridotto(ultima)}")
+        except (OSError, subprocess.SubprocessError) as e:
+            falliti.append(f"- FALLITO {p.name}: {type(e).__name__}")
+    if not totale:
+        return ["## Autotest", "non disponibile: nessuno script con autotest", ""]
+    return ["## Autotest", f"- esito: {totale - len(falliti)}/{totale} ok"] + falliti + [""]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--titolo", default="")
@@ -553,6 +574,7 @@ def main():
     except Exception as e:  # il log non deve mai bloccare la ricerca
         print(f"LOG non scritto: {type(e).__name__}: {e}")
         return 2
+    testo += "\n" + "\n".join(sezione_autotest())
     titolo = re.sub(r"_+", "_", re.sub(r"[^a-z0-9]+", "_", a.titolo.lower().translate(str.maketrans("àèéìòù", "aeeiou")))).strip("_") or "ricerca"
     nome = f"{roma(inizio or datetime.now(timezone.utc)).strftime('%Y%m%d_%H%M')}_{titolo}.md"
     cartella, ripiego = cartella_destinazione(a.dest)
@@ -633,6 +655,12 @@ def autotest():
     p = scrivi_nuovo(d / "out", "x.md", "a"); q = scrivi_nuovo(d / "out", "x.md", "b")
     assert p.name == "x.md" and q.name == "x_2.md"
     assert "| Dan John | presente | 3 | 4 | 1 |" in testo
+    for nome_s, corpo in (("buono", 'print("autotest ok")'), ("rotto", 'raise SystemExit("guasto di prova")')):
+        f = d / "finte" / "x" / "scripts" / f"{nome_s}.py"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(f"def autotest():\n    pass\n{corpo}\n", encoding="utf-8")
+    sez = "\n".join(sezione_autotest(d / "finte"))
+    assert "- esito: 1/2 ok" in sez and "FALLITO rotto.py: uscita 1, guasto di prova" in sez, sez
     print("autotest ok")
 
 
