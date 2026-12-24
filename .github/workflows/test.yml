@@ -1,0 +1,20 @@
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04  # su ubuntu-latest non esiste piu' Python 3.9
+    strategy:
+      matrix:
+        python: ["3.9", "3.x"]  # 3.9 = Python di sistema del Mac
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install pillow  # serve all'autotest di foto-griglie.py
+      - run: python -m unittest discover -s tests -v
