@@ -1,6 +1,6 @@
 {
   "name": "cerca-abbigliamento",
-  "version": "0.52.0",
+  "version": "0.53.0",
   "description": "Cerca capi, scarpe, cappelli e altri articoli sui negozi che sceglie l'utente, in parallelo; restituisce una tabella di confronto o i risultati grezzi per negozio. Negozi nominati: parametro `negozi`.",
   "author": {
     "name": "Govi1980"
