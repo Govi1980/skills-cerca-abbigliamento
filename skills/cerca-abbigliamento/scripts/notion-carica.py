@@ -233,6 +233,19 @@ def fmt(x):
     return ("%g" % round(x, 2)).replace(".", ",")
 
 
+CONDIZIONI = ("Nuovo con cartellino", "Nuovo senza cartellino", "Ottime", "Buone", "Soddisfacenti")
+
+
+def condizioni(c, titolo):
+    """Stato dell'annuncio Vinted: campo `stato` del candidato, altrimenti il suffisso "[...]" del titolo."""
+    m = re.search(r"\[([^\]]+)\]\s*$", titolo)
+    for x in (c.get("stato"), m.group(1) if m else None):
+        for k in CONDIZIONI:
+            if str(x or "").strip().lower() == k.lower():
+                return k
+    return None
+
+
 def riga_voti(v):
     """Prima riga di 'Dettaglio esito': solo i numeri che lo script ha calcolato (abb, dop, comp, bonus, totale) e
     le etichette scritte dal modello (bonus_voce). Voci a 0 omesse; senza dati niente riga."""
@@ -281,6 +294,8 @@ def proprieta_capo(v, c, guardaroba, rel_ricerca):
     n = negozio(v.get("negozio") or c.get("negozio") or "")
     if n:
         p["Negozio"] = P_SEL(n)
+    if n == "Vinted" and condizioni(c, titolo):
+        p["Condizioni"] = P_SEL(condizioni(c, titolo))
     for chiave, campo in (("base", "Voto base"), ("bonus", "Bonus"), ("malus", "Malus")):
         x = num(v.get(chiave))
         if x is not None:
@@ -604,7 +619,7 @@ def esegui(a, rete=None):
             extra, foto, nota = carica_foto(n, c, c.get("titolo") or v.get("titolo") or "capo")
             if foto:
                 props["Foto"] = foto
-            crea_pagina(n, db_c, props, riprova_senza=("Link prodotto", "Foto (URL)", "Foto", "Opportunità", "Da chiedere"), extra=extra)
+            crea_pagina(n, db_c, props, riprova_senza=("Link prodotto", "Foto (URL)", "Foto", "Opportunità", "Da chiedere", "Condizioni"), extra=extra)
             fatti += 1
             con_foto += 1 if foto else 0
             if not foto:
@@ -757,6 +772,8 @@ def autotest():
     assert "Log: non richiesto." in out.getvalue() and "Link log OneDrive" not in out.getvalue() and f not in out.getvalue()
     a2.senza_log = False
     assert esegui(a2, None) == 0
+    assert condizioni({"stato": "nuovo con cartellino"}, "x") == "Nuovo con cartellino"
+    assert condizioni({}, "Maglione [Ottime]") == "Ottime" and condizioni({}, "Maglione [cat: x]") is None
     print("autotest ok")
 
 
