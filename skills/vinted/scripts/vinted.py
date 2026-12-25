@@ -4,7 +4,7 @@ Uso:
   vinted.py product <URL o id dell'annuncio>
   vinted.py cerca --query "maglione scollo a v" [--query ...] --taglia L --budget 30 \
         [--escludi REGEX] [--fibre 20] [--limite 20] [--max-schede 30] [--contatori CARTELLA]
-`cerca` tiene solo "Nuovo con cartellino" e "Nuovo senza cartellino" e stampa righe
+`cerca` tiene solo "Nuovo con cartellino", "Nuovo senza cartellino" e "Ottime" e stampa righe
 `titolo [condizioni] | prezzo | colori | composizione | taglia | vestibilita | link | immagine` e una riga ESITO.
 Legge una scheda al secondo. Al primo 403/429 o controllo anti-robot si ferma: nessun nuovo tentativo.
 """
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from doppelganger import senza_marca_polo, NATURALI, NON_NAT, T0, cartella_contatori, UA, fibre_non_naturali, lista_taglie, parti_taglia, senza_w, categoria_da, con_categoria
 
 BASE = "https://www.vinted.it"
-BUONE_CONDIZIONI = ("Nuovo con cartellino", "Nuovo senza cartellino")
+BUONE_CONDIZIONI = ("Nuovo con cartellino", "Nuovo senza cartellino", "Ottime")
 
 
 FIB = "|".join(NATURALI + NON_NAT)
