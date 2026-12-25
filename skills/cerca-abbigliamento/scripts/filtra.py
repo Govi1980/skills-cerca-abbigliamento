@@ -46,7 +46,7 @@ SCARTI = ("slim", "fibre", "polo", "taglia", "budget", "colore", "altro")
 CAT = re.compile(r"\s*\[cat: ([^\]]*)\]")  # categoria messa dagli script in coda al titolo
 PREFIX = {"doppelganger": "DP", "spadaroma": "SP", "ovs": "OV", "zara": "ZA", "zalando": "ZL", "vinted": "VI",
           "decathlon": "DE", "amazon": "AM", "danjohn": "DJ", "jackjones": "JJ"}
-VINTED_OK = ("nuovo con cartellino", "nuovo senza cartellino")
+VINTED_OK = ("nuovo con cartellino", "nuovo senza cartellino", "ottimo", "ottime")
 
 # Profilo maglione: tipo giusto e capi che non lo sono (la lingua e' quella dei titoli dei negozi).
 TIPO_MAGLIONE = r"maglion|pullover|\bmaglia\b|cardigan|sweater|knit|\bpull\b|serafino|henley|jumper|dolcevita|lupetto|girocollo"
@@ -699,10 +699,10 @@ def autotest():
     assert not v(titolo="Cardigan scollo a V in lana")["scarti"]
     r = v(titolo="Maglia collo a serafino 100% lana", composizione="100% lana", taglia="XL disponibile")
     assert not r["scarti"] and r["taglie"]["XL"] == "disponibile" and r["taglie"]["L"] == "non verificata"
-    # stato Vinted: solo nuovo con o senza cartellino; Ottime/Ottimo e sotto si scartano
-    for s in ("Nuovo con cartellino", "Nuovo senza cartellino"):
+    # stato Vinted: vinted.py scrive "Ottime" (etichetta del sito), i sub-agenti "Ottimo"; sotto si scarta
+    for s in ("Nuovo con cartellino", "Nuovo senza cartellino", "Ottime", "Ottimo"):
         assert v(titolo="Pullover", negozio="Vinted", stato=s)["scarti"] == [], s
-    for s in ("Ottime", "Ottimo", "Buone"):
+    for s in ("Buone", "Soddisfacenti"):
         assert v(titolo="Pullover", negozio="Vinted", stato=s)["scarti"][0][0] == "altro", s
     # esiti per negozio
     assert esito_negozio("a", None, None, {}, 0).startswith("FALLITO")
